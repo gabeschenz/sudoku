@@ -80,6 +80,8 @@ svg {
 
 .bar {
   display: flex;
+  /* Last resort for large system font sizes: wrap rather than clip. */
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   padding: 8px 12px;
@@ -577,28 +579,35 @@ dialog h3 {
   padding: 4px 0;
 }
 
-/* Narrow phones: the title gives way to the controls. */
-@media (max-width: 420px) {
+/* Phones: the title gives way so the controls always fit on one row. */
+@media (max-width: 480px) {
   .bar h1 {
-    font-size: 1.05rem;
+    display: none;
   }
 
   .bar {
+    justify-content: space-between;
     gap: 6px;
     padding: 8px 10px;
   }
 
-  .chip {
-    padding: 0 9px;
-  }
-
-  .primary {
-    padding: 0 12px;
+  .status {
+    margin-left: 0;
+    min-width: 0;
   }
 }
 
-.choices button[hidden] {
-  display: none;
+/* Very narrow phones: tighten the header further. */
+@media (max-width: 350px) {
+  .chip {
+    padding: 0 8px;
+    font-size: 0.82rem;
+  }
+
+  .primary {
+    padding: 0 10px;
+    font-size: 0.9rem;
+  }
 }
 
 /* --- appearance ----------------------------------------------------------- */
@@ -796,4 +805,22 @@ summary {
   .party svg {
     animation: none;
   }
+}
+
+.choices button[aria-pressed='true'] {
+  border-color: var(--accent);
+}
+
+/* Install instructions, shown right under the Install button. */
+.callout {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--accent-soft);
+  color: var(--text);
+  font-weight: 600;
+}
+
+.callout[hidden] {
+  display: none;
 }

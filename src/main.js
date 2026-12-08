@@ -362,7 +362,36 @@ window.addEventListener('beforeinstallprompt', (event) => {
   installPrompt = event;
 });
 
+// Auto-notes: a preference that outlives individual games.
+const AUTO_NOTES_KEY = 'sudoku.autoNotes';
+try {
+  game.autoNotes = localStorage.getItem(AUTO_NOTES_KEY) === '1';
+} catch {
+  // Preference storage is unavailable; the option still works for this visit.
+}
+
+function renderAutoNotes() {
+  $('menu-autonotes').setAttribute('aria-pressed', String(game.autoNotes));
+  $('autonotes-state').textContent = game.autoNotes ? 'On: every possible digit is penciled in' : 'Off';
+}
+
+$('menu-autonotes').addEventListener('click', () => {
+  const on = !game.autoNotes;
+  try {
+    localStorage.setItem(AUTO_NOTES_KEY, on ? '1' : '0');
+  } catch {
+    // Not remembered next time.
+  }
+  clearHint();
+  const filled = game.setAutoNotes(on);
+  ui.message = filled ? 'Notes filled in for every empty cell. Undo takes them back out.' : '';
+  renderAutoNotes();
+  refresh();
+  if (filled) menuDialog.close();
+});
+
 $('menu').addEventListener('click', () => {
+  renderAutoNotes();
   $('menu-install').hidden = isStandalone();
   $('install-help').hidden = true;
   menuDialog.showModal();
@@ -377,11 +406,19 @@ $('menu-install').addEventListener('click', async () => {
     menuDialog.close();
     return;
   }
-  const isApple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.userAgent));
-  $('install-help').textContent = isApple
-    ? 'In Safari, tap the Share button, then choose "Add to Home Screen".'
-    : 'Open your browser menu and choose "Install app" or "Add to Home screen".';
+  // Other browsers do not let a page start the install, so explain the steps.
+  const agent = navigator.userAgent;
+  const isApple = /iPhone|iPad|iPod/.test(agent) || (navigator.maxTouchPoints > 1 && /Mac/.test(agent));
+  let steps = 'Open your browser menu and choose "Install app" or "Add to Home screen".';
+  if (isApple) steps = 'Tap the Share button in Safari, then choose "Add to Home Screen".';
+  else if (/Firefox/.test(agent) && /Android/.test(agent)) {
+    steps = 'Tap the three-dot menu in Firefox, then choose "Add app to Home screen" (or "Install").';
+  } else if (/Firefox/.test(agent)) {
+    steps = 'Firefox on computers cannot install web apps. Open this page in Chrome or Edge and use Install there.';
+  }
+  $('install-help').textContent = steps;
   $('install-help').hidden = false;
+  $('install-help').scrollIntoView({ block: 'nearest' });
 });
 
 function formatDate(iso) {

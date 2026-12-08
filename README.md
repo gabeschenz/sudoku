@@ -17,7 +17,9 @@ viewed straight-on so the grid stays square.
 - **Highlighting** of the selected cell's row and column, and of every cell
   holding the same digit. Digits that break a rule turn red.
 - **Unlimited undo and redo**, kept even if you close the page.
-- **Pencil notes**, tidied up automatically as you place digits.
+- **Pencil notes**, tidied up automatically as you place digits. An optional
+  auto-notes mode pencils every possible digit into every empty cell and
+  keeps the notes current.
 - **Tutorial** with ten illustrated lessons, from the rules to the X-Wing.
 - **Play history**: wins, best time, and average time per level, stored on
   the device.
