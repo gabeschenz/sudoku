@@ -1,0 +1,20 @@
+# Dependabot opens pull requests when a newer version of a package or a
+# GitHub Action is available, so pinned versions do not go stale.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      # Major versions come as their own pull requests.
+      npm:
+        patterns: ["*"]
+        update-types: [minor, patch]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
