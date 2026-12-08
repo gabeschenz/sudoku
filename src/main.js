@@ -1,6 +1,16 @@
 // Wires the page together: input handling, the timer, dialogs, themes, and
 // keeping the three.js board in step with the game state.
 
+import {
+  COLOR_FIELDS,
+  FONTS,
+  SCHEMES,
+  SCHEME_ORDER,
+  baseColors,
+  loadAppearance,
+  resolveAppearance,
+  saveAppearance,
+} from './appearance.js';
 import { Board3D } from './board3d.js';
 import { Game, loadGame, saveGame } from './game.js';
 import { clearHistory, loadHistory, recordWin, summarize } from './history.js';
@@ -16,40 +26,6 @@ const LEVEL_INFO = {
   expert: { label: 'Expert', blurb: 'Needs advanced techniques' },
 };
 
-// Board colours. Page colours for the same themes live in style.css.
-const PALETTES = {
-  light: {
-    slab: '#33415e',
-    tile: '#ffffff',
-    tileGiven: '#eceff5',
-    line: '#d3e0f8',
-    same: '#a3c1f5',
-    selected: '#3f78e8',
-    conflict: '#f9cfd0',
-    hint: '#ffd65c',
-    ink: '#1c2536',
-    entry: '#2259d6',
-    selectedInk: '#ffffff',
-    conflictInk: '#d42a2a',
-    note: '#5d6b85',
-  },
-  dark: {
-    slab: '#080a10',
-    tile: '#2a3246',
-    tileGiven: '#222838',
-    line: '#36456a',
-    same: '#4666ad',
-    selected: '#6b9bf5',
-    conflict: '#6a2b36',
-    hint: '#b98a14',
-    ink: '#e8ecf5',
-    entry: '#8db3ff',
-    selectedInk: '#0b1020',
-    conflictInk: '#ff8a8a',
-    note: '#9aa7c2',
-  },
-};
-
 const game = new Game();
 const board = new Board3D($('board'), { onSelect: selectCell });
 
@@ -63,43 +39,27 @@ const ui = {
   message: '',
 };
 
-// --- theme -------------------------------------------------------------------
+// --- appearance --------------------------------------------------------------
 
-const THEME_KEY = 'sudoku.theme';
 const systemDark = window.matchMedia('(prefers-color-scheme: dark)');
-
-function storedTheme() {
-  try {
-    return localStorage.getItem(THEME_KEY);
-  } catch {
-    return null;
-  }
-}
-
-function currentTheme() {
-  return storedTheme() ?? (systemDark.matches ? 'dark' : 'light');
-}
-
+const appearance = loadAppearance();
+let look = resolveAppearance(appearance, systemDark.matches);
 let lessonBoard = null; // created the first time the tutorial opens
 
-function applyTheme() {
-  const theme = currentTheme() === 'dark' ? 'dark' : 'light';
-  document.documentElement.dataset.theme = theme;
-  document.querySelector('meta[name="theme-color"]').content = theme === 'dark' ? '#11151e' : '#eef1f6';
-  $('theme-state').textContent = theme === 'dark' ? 'On' : 'Off';
-  board.setTheme(PALETTES[theme]);
-  lessonBoard?.setTheme(PALETTES[theme]);
+function applyAppearance() {
+  look = resolveAppearance(appearance, systemDark.matches);
+  const root = document.documentElement;
+  root.dataset.theme = look.page.dark ? 'dark' : 'light';
+  root.style.setProperty('--page', look.page.background);
+  root.style.setProperty('--accent', look.page.accent);
+  root.style.setProperty('--accent-text', look.page.accentText);
+  root.style.setProperty('--font', look.font);
+  document.querySelector('meta[name="theme-color"]').content = look.page.background;
+  board.setTheme(look.palette, look.font);
+  lessonBoard?.setTheme(look.palette, look.font);
 }
 
-$('menu-theme').addEventListener('click', () => {
-  try {
-    localStorage.setItem(THEME_KEY, currentTheme() === 'dark' ? 'light' : 'dark');
-  } catch {
-    // Theme simply will not be remembered.
-  }
-  applyTheme();
-});
-systemDark.addEventListener('change', applyTheme);
+systemDark.addEventListener('change', applyAppearance);
 
 // --- rendering ---------------------------------------------------------------
 
@@ -479,6 +439,86 @@ $('stats-clear').addEventListener('click', () => {
   renderStats();
 });
 
+// --- appearance settings -----------------------------------------------------
+
+const appearanceDialog = $('appearance-dialog');
+
+function renderAppearance() {
+  const colors = baseColors(appearance, systemDark.matches);
+  for (const button of $('schemes').children) {
+    button.setAttribute('aria-pressed', String(button.dataset.scheme === appearance.scheme));
+  }
+  for (const button of $('fonts').children) {
+    button.setAttribute('aria-pressed', String(button.dataset.font === appearance.font));
+  }
+  for (const input of $('color-fields').querySelectorAll('input')) input.value = colors[input.name];
+  $('colors-reset').hidden = !Object.keys(appearance.custom).length;
+  $('appearance-note').hidden = !look.adjusted;
+}
+
+function changeAppearance(change) {
+  Object.assign(appearance, change);
+  saveAppearance(appearance);
+  applyAppearance();
+  renderAppearance();
+}
+
+for (const id of SCHEME_ORDER) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.dataset.scheme = id;
+  const swatch = document.createElement('span');
+  swatch.className = 'swatch';
+  if (id === 'auto') {
+    swatch.classList.add('auto');
+  } else {
+    const c = SCHEMES[id].colors;
+    swatch.style.background = c.slab;
+    for (const [bg, fg, digit] of [[c.tile, c.ink, '5'], [c.line, c.entry, '3'], [c.same, c.ink, '7'], [c.selected, c.tile, '7']]) {
+      const tile = document.createElement('i');
+      tile.style.background = bg;
+      tile.style.color = fg;
+      tile.textContent = digit;
+      swatch.append(tile);
+    }
+  }
+  button.append(swatch, id === 'auto' ? 'Match device' : SCHEMES[id].name);
+  // Picking a scheme starts from its own colours again.
+  button.addEventListener('click', () => changeAppearance({ scheme: id, custom: {} }));
+  $('schemes').append(button);
+}
+
+for (const [field, label] of COLOR_FIELDS) {
+  const row = document.createElement('label');
+  const input = document.createElement('input');
+  input.type = 'color';
+  input.name = field;
+  input.addEventListener('input', () => changeAppearance({ custom: { ...appearance.custom, [field]: input.value } }));
+  row.append(label, input);
+  $('color-fields').append(row);
+}
+
+for (const [id, font] of Object.entries(FONTS)) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.dataset.font = id;
+  const sample = document.createElement('b');
+  sample.style.fontFamily = font.stack;
+  sample.textContent = '123';
+  button.append(sample, font.name);
+  button.addEventListener('click', () => changeAppearance({ font: id }));
+  $('fonts').append(button);
+}
+
+$('colors-reset').addEventListener('click', () => changeAppearance({ custom: {} }));
+$('menu-appearance').addEventListener('click', () => {
+  menuDialog.close();
+  renderAppearance();
+  // Not modal: the board stays visible and usable while colours change.
+  appearanceDialog.show();
+});
+$('appearance-close').addEventListener('click', () => appearanceDialog.close());
+
 // --- tutorial ----------------------------------------------------------------
 
 const learnDialog = $('learn-dialog');
@@ -516,7 +556,7 @@ $('menu-learn').addEventListener('click', () => {
   learnDialog.showModal();
   if (!lessonBoard) {
     lessonBoard = new Board3D($('lesson-board'), { onSelect: () => {} });
-    lessonBoard.setTheme(PALETTES[currentTheme() === 'dark' ? 'dark' : 'light']);
+    lessonBoard.setTheme(look.palette, look.font);
   }
   fitLessonBoard();
   renderLesson();
@@ -544,6 +584,18 @@ $('lesson-back').addEventListener('click', () => {
   renderLesson();
 });
 window.addEventListener('resize', fitLessonBoard);
+
+// The win screen shows a dancing blob. To use your own picture instead, add
+// it as src/assets/party-blob.gif (or .png, .webp); the build picks it up.
+const [customParty] = Object.values(
+  import.meta.glob('./assets/party-blob.{gif,png,webp,svg}', { eager: true, query: '?url', import: 'default' }),
+);
+if (customParty) {
+  const image = new Image();
+  image.alt = '';
+  image.src = customParty;
+  $('party').replaceChildren(image);
+}
 
 // --- keyboard ----------------------------------------------------------------
 
@@ -634,7 +686,7 @@ new ResizeObserver(fitBoard).observe(area);
 
 // --- start -------------------------------------------------------------------
 
-applyTheme();
+applyAppearance();
 fitBoard();
 if (!loadGame(game) || game.completed) {
   refresh();

@@ -37,7 +37,7 @@ body {
 body {
   background: var(--page);
   color: var(--text);
-  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  font-family: var(--font, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif);
   overscroll-behavior: none;
   -webkit-tap-highlight-color: transparent;
   -webkit-user-select: none;
@@ -599,4 +599,201 @@ dialog h3 {
 
 .choices button[hidden] {
   display: none;
+}
+
+/* --- appearance ----------------------------------------------------------- */
+
+/* Sits at the bottom (or the side on wide screens) with no dimming, so the
+   board stays visible while colours change. */
+.drawer {
+  position: fixed;
+  inset: auto 0 0;
+  z-index: 10;
+  width: min(420px, 100vw);
+  max-width: 100vw;
+  max-height: 54dvh;
+  margin: 0 auto;
+  padding: 14px 16px 18px;
+  border-radius: 18px 18px 0 0;
+  overflow-y: auto;
+  /* Just short of opaque: some browsers stop painting the part of a WebGL
+     canvas above a fully opaque panel that overlaps it. */
+  opacity: 0.995;
+}
+
+.drawer .sheet-head {
+  align-items: center;
+  justify-content: space-between;
+}
+
+.drawer h2 {
+  margin: 0;
+}
+
+@media (min-width: 760px) and (min-aspect-ratio: 1/1) {
+  .drawer {
+    inset: 16px 16px auto auto;
+    max-height: calc(100dvh - 32px);
+    margin: 0;
+    border-radius: 18px;
+  }
+}
+
+.schemes {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(88px, 1fr));
+  gap: 8px;
+}
+
+.schemes button,
+.fonts button {
+  display: grid;
+  gap: 6px;
+  justify-items: center;
+  padding: 8px 4px;
+  border: 2px solid var(--border);
+  border-radius: 12px;
+  background: var(--page);
+  font-size: 0.78rem;
+}
+
+.schemes button[aria-pressed='true'],
+.fonts button[aria-pressed='true'] {
+  border-color: var(--accent);
+}
+
+/* A miniature of the board: four tiles on the grid colour. */
+.swatch {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 3px;
+  width: 46px;
+  height: 46px;
+  padding: 4px;
+  border-radius: 8px;
+}
+
+.swatch i {
+  display: grid;
+  place-items: center;
+  border-radius: 3px;
+  font-style: normal;
+  font-weight: 700;
+  font-size: 0.75rem;
+}
+
+.swatch.auto {
+  background: linear-gradient(135deg, #33415e 50%, #080a10 50%);
+}
+
+details {
+  margin-top: 12px;
+}
+
+summary {
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+
+.color-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px 14px;
+  margin: 10px 0;
+}
+
+.color-fields label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.82rem;
+}
+
+.color-fields input {
+  flex: none;
+  width: 40px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: none;
+}
+
+.text-button {
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font-size: 0.85rem;
+}
+
+.fonts {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.fonts b {
+  font-size: 1.3rem;
+  font-weight: 600;
+  line-height: 1;
+}
+
+/* --- win celebration ------------------------------------------------------ */
+
+.win-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.party {
+  width: 64px;
+  height: 64px;
+}
+
+.party img,
+.party svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.party svg {
+  stroke: none;
+  fill: #1c2536;
+  transform-origin: 50% 90%;
+  animation: party-dance 0.55s ease-in-out infinite alternate, party-colors 1.6s linear infinite;
+}
+
+.party .blob-body {
+  fill: #ffcf3f;
+}
+
+.party .blob-mouth {
+  fill: #7a2a2a;
+}
+
+@keyframes party-dance {
+  from {
+    transform: rotate(-14deg) scaleY(0.92);
+  }
+
+  to {
+    transform: rotate(14deg) scaleY(1.06) translateY(-4px);
+  }
+}
+
+@keyframes party-colors {
+  to {
+    filter: hue-rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .party svg {
+    animation: none;
+  }
 }

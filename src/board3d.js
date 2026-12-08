@@ -10,7 +10,6 @@ const DEPTH = 0.28; // tile thickness
 const BOX_GAP = 0.12; // extra space between 3x3 boxes
 const SLAB = 9 + 2 * BOX_GAP + 0.34;
 const TEXT_PX = 160; // resolution of each tile's digit texture
-const FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif';
 
 const offset = (k) => k - 4 + (Math.floor(k / 3) - 1) * BOX_GAP;
 const easeOutBack = (t) => 1 + 2.7 * (t - 1) ** 3 + 1.7 * (t - 1) ** 2;
@@ -24,6 +23,7 @@ export class Board3D {
   constructor(canvas, { onSelect }) {
     this.canvas = canvas;
     this.palette = null;
+    this.font = 'system-ui, sans-serif';
     this.view = null;
     this.raf = 0;
     this.lastFrame = 0;
@@ -36,11 +36,12 @@ export class Board3D {
 
     this.scene = new THREE.Scene();
 
-    // A slight downward tilt shows the sides of the tiles without hurting
-    // legibility.
-    this.camera = new THREE.PerspectiveCamera(30, 1, 1, 100);
-    this.camera.position.set(0, -2.6, 19.4);
-    this.camera.lookAt(0, -0.12, 0);
+    // Straight-on with no perspective, so the grid is perfectly square.
+    // Depth comes from the lighting, the shadows, and tiles that rise.
+    const half = SLAB / 2 + 0.14;
+    this.camera = new THREE.OrthographicCamera(-half, half, half, -half, 1, 100);
+    this.camera.position.set(0, 0, 20);
+    this.camera.lookAt(0, 0, 0);
 
     // Light levels are balanced so a tile's top face shows its palette colour
     // almost exactly; the sides and shadows supply the depth.
@@ -128,8 +129,10 @@ export class Board3D {
     this.invalidate();
   }
 
-  setTheme(palette) {
+  /** Sets the board colours and, optionally, the CSS font list for digits. */
+  setTheme(palette, font = this.font) {
     this.palette = palette;
+    this.font = font;
     this.slab.material.color.set(palette.slab);
     for (const tile of this.tiles) tile.textKey = '';
     if (this.view) this.update(this.view);
@@ -199,15 +202,31 @@ export class Board3D {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     if (value) {
-      ctx.font = `600 ${s * 0.62}px ${FONT}`;
+      // Measure the glyph so any font is centred and never spills off the tile.
+      const text = String(value);
+      let size = s * 0.62;
+      ctx.textBaseline = 'alphabetic';
+      ctx.textAlign = 'left';
+      ctx.font = `600 ${size}px ${this.font}`;
+      let box = ctx.measureText(text);
+      const width = box.actualBoundingBoxLeft + box.actualBoundingBoxRight;
+      const height = box.actualBoundingBoxAscent + box.actualBoundingBoxDescent;
+      const fit = Math.min(1, (s * 0.6) / width, (s * 0.6) / height);
+      if (fit < 1) {
+        size *= fit;
+        ctx.font = `600 ${size}px ${this.font}`;
+        box = ctx.measureText(text);
+      }
       ctx.fillStyle = ink;
-      ctx.fillText(String(value), s / 2, s * 0.54);
+      const x = s / 2 + (box.actualBoundingBoxLeft - box.actualBoundingBoxRight) / 2;
+      const y = s / 2 + (box.actualBoundingBoxAscent - box.actualBoundingBoxDescent) / 2;
+      ctx.fillText(text, x, y);
     } else if (notes) {
       for (let d = 1; d <= 9; d++) {
         if (!(notes & (1 << (d - 1)))) continue;
         const mark = marks?.[d];
         const strong = d === highlightDigit || mark === 'key';
-        ctx.font = `${strong ? 800 : 500} ${s * 0.27}px ${FONT}`;
+        ctx.font = `${strong ? 800 : 500} ${s * 0.27}px ${this.font}`;
         ctx.fillStyle = onSelected ? p.selectedInk : strong ? p.entry : p.note;
         if (mark === 'remove') ctx.fillStyle = p.conflictInk;
         const x = s * (0.2 + ((d - 1) % 3) * 0.3);
@@ -290,7 +309,9 @@ export class Board3D {
       }
 
       let z = tile.lift;
-      let scale = 1;
+      // Without perspective a raised tile would not look any closer, so it
+      // also grows slightly.
+      let scale = 1 + tile.lift * 0.45;
       let spin = 0;
 
       if (tile.hint && !this.reducedMotion) {

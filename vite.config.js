@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { readdirSync } from 'node:fs';
+import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { defineConfig } from 'vite';
 
 /** Lists every file under a folder as a path relative to it. */
@@ -57,10 +57,41 @@ self.addEventListener('fetch', (event) => {
   };
 }
 
+/**
+ * For "npm run build:single": folds the script, styles, and images into one
+ * HTML file that runs when opened straight from disk, with no web server.
+ * (Installing to the home screen and offline caching need the normal build.)
+ */
+function singleFile() {
+  return {
+    name: 'single-file',
+    apply: 'build',
+    closeBundle() {
+      const dir = 'dist-single';
+      const read = (file) => readFileSync(`${dir}/${file}`, 'utf8');
+      const html = read('index.html')
+        .replace(/<link rel="(manifest|icon|apple-touch-icon)"[^>]*>\s*/g, '')
+        .replace(/<link rel="stylesheet"[^>]*href="\.\/([^"]+)"[^>]*>/, (_, file) => `<style>${read(file)}</style>`)
+        .replace(
+          /<script type="module"[^>]*src="\.\/([^"]+)"[^>]*><\/script>/,
+          (_, file) => `<script type="module">${read(file).replaceAll('</script', '<\\/script')}</script>`,
+        );
+      rmSync(dir, { recursive: true });
+      mkdirSync(dir);
+      writeFileSync(`${dir}/sudoku.html`, html);
+    },
+  };
+}
+
+const single = process.env.SINGLE_FILE === '1';
+
 export default defineConfig({
   // Relative asset paths so the built site works from any folder or sub-path.
   base: './',
-  plugins: [offlineServiceWorker()],
-  // three.js is one large file; that is expected.
-  build: { chunkSizeWarningLimit: 700 },
+  plugins: [single ? singleFile() : offlineServiceWorker()],
+  build: {
+    // three.js is one large file; that is expected.
+    chunkSizeWarningLimit: 700,
+    ...(single ? { outDir: 'dist-single', assetsInlineLimit: 10_000_000, copyPublicDir: false } : {}),
+  },
 });

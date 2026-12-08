@@ -1,0 +1,70 @@
+# Sudoku
+
+A sudoku game for phone and laptop browsers. The board is drawn with
+[three.js](https://threejs.org): raised tiles with real lighting and shadows,
+viewed straight-on so the grid stays square.
+
+## Features
+
+- **Four difficulty levels**, graded by the logic a puzzle needs rather than
+  just the number of clues. Every puzzle has exactly one solution.
+  - Easy and Medium: single-candidate logic only
+  - Hard: needs locked candidates, pairs, or triples
+  - Expert: needs an X-Wing or something more advanced
+- **Hints**, unlimited at every level. On Easy and Medium a hint points at a
+  cell and explains why; pressing again fills it in. On Hard and Expert the
+  first press is only a nudge (what to look for and where).
+- **Highlighting** of the selected cell's row and column, and of every cell
+  holding the same digit. Digits that break a rule turn red.
+- **Unlimited undo and redo**, kept even if you close the page.
+- **Pencil notes**, tidied up automatically as you place digits.
+- **Tutorial** with ten illustrated lessons, from the rules to the X-Wing.
+- **Play history**: wins, best time, and average time per level, stored on
+  the device.
+- **Appearance settings**: eight color schemes, custom colors, and six fonts.
+  Digit colors are corrected automatically if a custom choice would make
+  them unreadable.
+- **Installable**: add it to a phone's home screen and it opens full screen
+  and works offline.
+- Timer with pause, auto-save, keyboard controls, light and dark themes.
+
+Keyboard: arrow keys move, `1`-`9` enter a digit, `Backspace` erases, `N`
+toggles notes, `H` asks for a hint, `P` pauses, `Ctrl/Cmd+Z` undoes, and
+`Ctrl/Cmd+Shift+Z` or `Ctrl/Cmd+Y` redoes.
+
+## Run it
+
+```sh
+npm install
+npm run dev          # local development server
+npm test             # unit tests
+npm run build        # production site in dist/
+npm run build:single # one self-contained file: dist-single/sudoku.html
+```
+
+`dist-single/sudoku.html` can be opened straight from disk with no server.
+Installing to the home screen and offline support need the normal build
+served over HTTPS.
+
+## Put it on your phone
+
+Pushing to `main` runs the tests and publishes `dist/` to GitHub Pages. One
+time only, in the repository's Settings > Pages, set Source to "GitHub
+Actions". Then open the Pages address on your phone and use Menu > Install
+app (or, on iPhone, Safari's Share button > Add to Home Screen).
+
+## How the code is organized
+
+| File | What it does |
+| --- | --- |
+| `src/sudoku.js` | Solver, puzzle generator, difficulty grading, hint finder |
+| `src/game.js` | Game state, moves, undo/redo, saving |
+| `src/board3d.js` | three.js board rendering and animation |
+| `src/appearance.js` | Color schemes, fonts, and the readability guard |
+| `src/tutorial.js` | Tutorial lessons (examples in `src/tutorial-data.js`) |
+| `src/history.js` | Play history |
+| `src/main.js` | Page wiring: input, dialogs, timer |
+| `scripts/` | Regenerate tutorial examples and app icons |
+
+To change the picture on the "Solved" screen, replace
+`src/assets/party-blob.gif`.

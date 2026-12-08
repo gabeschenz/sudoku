@@ -87,7 +87,17 @@
     </dialog>
 
     <dialog id="win-dialog">
-      <h2>Solved</h2>
+      <div class="win-head">
+        <h2>Solved</h2>
+        <div id="party" class="party" aria-hidden="true">
+          <!-- Original artwork. Add src/assets/party-blob.gif to use your own image instead. -->
+          <svg viewBox="0 0 64 64">
+            <path class="blob-body" d="M10 46c-4-16 4-34 22-34s26 16 22 34c-2 8-12 8-22 8s-20 0-22-8z" />
+            <circle cx="24" cy="30" r="3.4" /><circle cx="40" cy="30" r="3.4" />
+            <path class="blob-mouth" d="M24 38c4 6 12 6 16 0z" />
+          </svg>
+        </div>
+      </div>
       <dl class="results">
         <div><dt>Difficulty</dt><dd id="win-difficulty"></dd></div>
         <div><dt>Time</dt><dd id="win-time"></dd></div>
@@ -106,12 +116,29 @@
         <button id="menu-learn" type="button">Learn techniques<small>Step-by-step lessons</small></button>
         <button id="menu-stats" type="button">Play history<small>Wins and times</small></button>
         <button id="menu-install" type="button">Install app<small>Add to your home screen</small></button>
-        <button id="menu-theme" type="button">Dark theme<small id="theme-state"></small></button>
+        <button id="menu-appearance" type="button">Appearance<small>Colors and font</small></button>
       </div>
       <p id="install-help" class="help" hidden></p>
       <div class="dialog-footer">
         <button id="menu-close" type="button">Close</button>
       </div>
+    </dialog>
+
+    <dialog id="appearance-dialog" class="drawer">
+      <div class="sheet-head">
+        <h2>Appearance</h2>
+        <button id="appearance-close" type="button">Done</button>
+      </div>
+      <h3>Color scheme</h3>
+      <div id="schemes" class="schemes"></div>
+      <details id="custom-colors">
+        <summary>Custom colors</summary>
+        <div id="color-fields" class="color-fields"></div>
+        <button id="colors-reset" class="text-button" type="button">Reset to the scheme's colors</button>
+      </details>
+      <p id="appearance-note" class="help" hidden>Some colors were adjusted on the board so the digits stay readable.</p>
+      <h3>Font</h3>
+      <div id="fonts" class="fonts"></div>
     </dialog>
 
     <dialog id="learn-dialog" class="sheet">
