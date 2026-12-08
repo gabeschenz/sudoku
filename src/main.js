@@ -362,7 +362,36 @@ window.addEventListener('beforeinstallprompt', (event) => {
   installPrompt = event;
 });
 
+// Auto-notes: a preference that outlives individual games.
+const AUTO_NOTES_KEY = 'sudoku.autoNotes';
+try {
+  game.autoNotes = localStorage.getItem(AUTO_NOTES_KEY) === '1';
+} catch {
+  // Preference storage is unavailable; the option still works for this visit.
+}
+
+function renderAutoNotes() {
+  $('menu-autonotes').setAttribute('aria-pressed', String(game.autoNotes));
+  $('autonotes-state').textContent = game.autoNotes ? 'On: every possible digit is penciled in' : 'Off';
+}
+
+$('menu-autonotes').addEventListener('click', () => {
+  const on = !game.autoNotes;
+  try {
+    localStorage.setItem(AUTO_NOTES_KEY, on ? '1' : '0');
+  } catch {
+    // Not remembered next time.
+  }
+  clearHint();
+  const filled = game.setAutoNotes(on);
+  ui.message = filled ? 'Notes filled in for every empty cell. Undo takes them back out.' : '';
+  renderAutoNotes();
+  refresh();
+  if (filled) menuDialog.close();
+});
+
 $('menu').addEventListener('click', () => {
+  renderAutoNotes();
   $('menu-install').hidden = isStandalone();
   $('install-help').hidden = true;
   menuDialog.showModal();

@@ -1,7 +1,7 @@
 // Game state: the player's entries, pencil notes, unlimited undo/redo,
 // the timer, and saving to browser storage. No rendering code lives here.
 
-import { PEERS, findConflicts, findHint, generate } from './sudoku.js';
+import { PEERS, computeCandidates, findConflicts, findHint, generate } from './sudoku.js';
 
 const bit = (d) => 1 << (d - 1);
 
@@ -19,6 +19,8 @@ export class Game {
     this.elapsedMs = 0;
     this.hintsUsed = 0;
     this.completed = false;
+    // Player preference: keep every empty cell's notes filled in automatically.
+    this.autoNotes = false;
   }
 
   // --- change notification -------------------------------------------------
@@ -40,7 +42,7 @@ export class Game {
     this.puzzle = puzzle;
     this.solution = solution;
     this.values = puzzle.slice();
-    this.notes = new Array(81).fill(0);
+    this.notes = this.autoNotes ? [...computeCandidates(puzzle)] : new Array(81).fill(0);
     this.undoStack = [];
     this.redoStack = [];
     this.elapsedMs = 0;
@@ -52,10 +54,11 @@ export class Game {
 
   /** Clears the player's work on the current puzzle. Can be undone. */
   restart() {
+    const fresh = this.autoNotes ? computeCandidates(this.puzzle) : new Array(81).fill(0);
     const changes = [];
     for (let i = 0; i < 81; i++) {
       if (this.isGiven(i)) continue;
-      if (this.values[i] || this.notes[i]) changes.push(this.change(i, 0, 0));
+      if (this.values[i] || this.notes[i] !== fresh[i]) changes.push(this.change(i, 0, fresh[i]));
     }
     this.commit(changes);
   }
@@ -165,21 +168,56 @@ export class Game {
     return true;
   }
 
+  /**
+   * Turns auto-notes on or off. Turning it on pencils every possible digit
+   * into every empty cell, as one move that can be undone. While it is on,
+   * notes are also restored when a digit is erased or replaced.
+   */
+  setAutoNotes(on) {
+    this.autoNotes = on;
+    if (!on || !this.loaded || this.completed) return false;
+    const cand = computeCandidates(this.values);
+    const changes = [];
+    for (let i = 0; i < 81; i++) {
+      if (!this.values[i] && this.notes[i] !== cand[i]) changes.push(this.change(i, 0, cand[i]));
+    }
+    return this.commit(changes);
+  }
+
+  /**
+   * Note changes in related cells when cell `i` goes from its current value
+   * to `d` (0 to clear): `d` stops being a candidate, and with auto-notes on
+   * the digit that was removed becomes a candidate again where it fits.
+   */
+  peerNoteChanges(i, d) {
+    const old = this.values[i];
+    const next = this.values.slice();
+    next[i] = d;
+    const restore = this.autoNotes && old ? computeCandidates(next) : null;
+    const changes = [];
+    for (const p of PEERS[i]) {
+      if (this.values[p]) continue;
+      let notes = this.notes[p];
+      if (d) notes &= ~bit(d);
+      if (restore) notes |= restore[p] & bit(old);
+      if (notes !== this.notes[p]) changes.push(this.change(p, 0, notes));
+    }
+    return { changes, candidates: restore };
+  }
+
   /** Enters a digit. Entering the digit a cell already holds clears it. */
   setValue(i, d) {
     if (this.isGiven(i)) return false;
     if (this.values[i] === d) return this.erase(i);
-    const changes = [this.change(i, d, 0)];
     // Tidy up: the digit can no longer be a candidate in related cells.
-    for (const p of PEERS[i]) {
-      if (this.notes[p] & bit(d)) changes.push(this.change(p, this.values[p], this.notes[p] & ~bit(d)));
-    }
-    return this.commit(changes, { placed: i });
+    const { changes } = this.peerNoteChanges(i, d);
+    return this.commit([this.change(i, d, 0), ...changes], { placed: i });
   }
 
   erase(i) {
     if (this.isGiven(i) || (!this.values[i] && !this.notes[i])) return false;
-    return this.commit([this.change(i, 0, 0)]);
+    const { changes, candidates } = this.peerNoteChanges(i, 0);
+    return this.commit([this.change(i, 0, candidates ? candidates[i] : 0), ...changes]);
   }
 
   toggleNote(i, d) {

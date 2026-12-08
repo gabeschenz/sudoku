@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Game, loadGame, saveGame } from '../src/game.js';
-import { PEERS, mulberry32 } from '../src/sudoku.js';
+import { PEERS, computeCandidates, mulberry32 } from '../src/sudoku.js';
 
 const newGame = (difficulty = 'easy') => {
   const game = new Game();
@@ -100,6 +100,55 @@ describe('Game moves', () => {
     game.undo();
     expect(game.values[a]).toBe(1);
     expect(game.hasNote(b, 2)).toBe(true);
+  });
+});
+
+describe('auto-notes', () => {
+  const candidates = (game) => [...computeCandidates(game.values)];
+
+  it('fills every empty cell when a game starts with the option on', () => {
+    const game = new Game();
+    game.autoNotes = true;
+    game.newGame('medium', mulberry32(5));
+    expect(game.notes).toEqual(candidates(game));
+    expect(game.canUndo).toBe(false);
+  });
+
+  it('fills notes as one undoable move when switched on mid-game', () => {
+    const game = newGame('medium');
+    const [a, b] = emptyCells(game);
+    game.setValue(a, game.solution[a]);
+    game.toggleNote(b, 1);
+    const before = game.notes.slice();
+    expect(game.setAutoNotes(true)).toBe(true);
+    expect(game.notes).toEqual(candidates(game));
+    game.undo();
+    expect(game.notes).toEqual(before);
+  });
+
+  it('keeps notes correct as digits are placed, replaced, and erased', () => {
+    const game = new Game();
+    game.autoNotes = true;
+    game.newGame('medium', mulberry32(9));
+    const start = game.notes.slice();
+    const [cell] = emptyCells(game);
+    const right = game.solution[cell];
+    const wrong = [1, 2, 3, 4, 5, 6, 7, 8, 9].find((d) => d !== right && game.hasNote(cell, d));
+
+    game.setValue(cell, wrong);
+    expect(game.notes).toEqual(candidates(game));
+    game.setValue(cell, right); // replacing gives `wrong` back to the neighbours
+    expect(game.notes).toEqual(candidates(game));
+    game.erase(cell);
+    expect(game.notes).toEqual(start);
+  });
+
+  it('leaves notes alone on erase when the option is off', () => {
+    const game = newGame('medium');
+    const [cell] = emptyCells(game);
+    game.setValue(cell, game.solution[cell]);
+    game.erase(cell);
+    expect(game.notes.every((n) => n === 0)).toBe(true);
   });
 });
 
