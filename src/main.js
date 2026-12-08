@@ -406,11 +406,19 @@ $('menu-install').addEventListener('click', async () => {
     menuDialog.close();
     return;
   }
-  const isApple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.userAgent));
-  $('install-help').textContent = isApple
-    ? 'In Safari, tap the Share button, then choose "Add to Home Screen".'
-    : 'Open your browser menu and choose "Install app" or "Add to Home screen".';
+  // Other browsers do not let a page start the install, so explain the steps.
+  const agent = navigator.userAgent;
+  const isApple = /iPhone|iPad|iPod/.test(agent) || (navigator.maxTouchPoints > 1 && /Mac/.test(agent));
+  let steps = 'Open your browser menu and choose "Install app" or "Add to Home screen".';
+  if (isApple) steps = 'Tap the Share button in Safari, then choose "Add to Home Screen".';
+  else if (/Firefox/.test(agent) && /Android/.test(agent)) {
+    steps = 'Tap the three-dot menu in Firefox, then choose "Add app to Home screen" (or "Install").';
+  } else if (/Firefox/.test(agent)) {
+    steps = 'Firefox on computers cannot install web apps. Open this page in Chrome or Edge and use Install there.';
+  }
+  $('install-help').textContent = steps;
   $('install-help').hidden = false;
+  $('install-help').scrollIntoView({ block: 'nearest' });
 });
 
 function formatDate(iso) {

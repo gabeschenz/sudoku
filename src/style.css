@@ -801,3 +801,17 @@ summary {
 .choices button[aria-pressed='true'] {
   border-color: var(--accent);
 }
+
+/* Install instructions, shown right under the Install button. */
+.callout {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--accent-soft);
+  color: var(--text);
+  font-weight: 600;
+}
+
+.callout[hidden] {
+  display: none;
+}
