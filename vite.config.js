@@ -83,12 +83,37 @@ function singleFile() {
   };
 }
 
+/**
+ * Adds a Content Security Policy to the hosted build: the browser will only
+ * run scripts and load files that come from the site itself, and will not
+ * send data anywhere else. (Left out of the dev server, which needs inline
+ * scripts, and of the single-file build, which is one big inline script.)
+ */
+function contentSecurityPolicy() {
+  const policy = [
+    "default-src 'self'",
+    "script-src 'self'",
+    "style-src 'self'",
+    "img-src 'self' data:",
+    "connect-src 'self'",
+    "object-src 'none'",
+    "base-uri 'none'",
+    "form-action 'none'",
+  ].join('; ');
+  return {
+    name: 'content-security-policy',
+    apply: 'build',
+    transformIndexHtml: (html) =>
+      html.replace('<meta charset="UTF-8" />', `<meta charset="UTF-8" />\n    <meta http-equiv="Content-Security-Policy" content="${policy}" />`),
+  };
+}
+
 const single = process.env.SINGLE_FILE === '1';
 
 export default defineConfig({
   // Relative asset paths so the built site works from any folder or sub-path.
   base: './',
-  plugins: [single ? singleFile() : offlineServiceWorker()],
+  plugins: single ? [singleFile()] : [offlineServiceWorker(), contentSecurityPolicy()],
   build: {
     // three.js is one large file; that is expected.
     chunkSizeWarningLimit: 700,

@@ -40,6 +40,7 @@ toggles notes, `H` asks for a hint, `P` pauses, `Ctrl/Cmd+Z` undoes, and
 npm install
 npm run dev          # local development server
 npm test             # unit tests
+npm run audit        # check packages for known vulnerabilities
 npm run build        # production site in dist/
 npm run build:single # one self-contained file: dist-single/sudoku.html
 ```
@@ -54,6 +55,14 @@ Pushing to `main` runs the tests and publishes `dist/` to GitHub Pages. One
 time only, in the repository's Settings > Pages, set Source to "GitHub
 Actions". Then open the Pages address on your phone and use Menu > Install
 app (or, on iPhone, Safari's Share button > Add to Home Screen).
+
+## Security
+
+The game has no server, accounts, or network calls; everything stays in the
+browser. The hosted build also ships a Content Security Policy so the browser
+only runs code from the site itself. Package versions and GitHub Actions are
+pinned to exact versions, CI fails on known high-severity vulnerabilities, and
+Dependabot proposes updates weekly.
 
 ## How the code is organized
 
