@@ -1,0 +1,602 @@
+:root {
+  --page: #eef1f6;
+  --panel: #ffffff;
+  --text: #1c2536;
+  --muted: #5d6b85;
+  --border: #d5dbe7;
+  --accent: #2f6be4;
+  --accent-text: #ffffff;
+  --accent-soft: #dce7fc;
+  --shadow: 0 1px 2px rgb(20 30 60 / 12%);
+  color-scheme: light;
+}
+
+:root[data-theme='dark'] {
+  --page: #11151e;
+  --panel: #1d2331;
+  --text: #e8ecf5;
+  --muted: #98a4bd;
+  --border: #323b50;
+  --accent: #5b8def;
+  --accent-text: #0c111b;
+  --accent-soft: #283552;
+  --shadow: 0 1px 2px rgb(0 0 0 / 40%);
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--page);
+  color: var(--text);
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  overscroll-behavior: none;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+svg {
+  width: 1.25em;
+  height: 1.25em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+#app {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
+    env(safe-area-inset-left);
+}
+
+/* --- header --------------------------------------------------------------- */
+
+.bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+}
+
+.bar h1 {
+  margin: 0;
+  font-size: 1.2rem;
+  letter-spacing: 0.01em;
+}
+
+.status {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--panel);
+  font-size: 0.9rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.chip svg {
+  fill: currentColor;
+  stroke: none;
+  width: 1em;
+  height: 1em;
+}
+
+.bar-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.icon-button {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--panel);
+}
+
+
+.primary {
+  height: 34px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--accent-text);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.chip:empty {
+  display: none;
+}
+
+/* --- layout --------------------------------------------------------------- */
+
+main {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.board-area {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  display: grid;
+  place-items: center;
+  padding: 0 6px;
+}
+
+.board-frame {
+  position: relative;
+  /* Sized in main.js to the largest square that fits. */
+}
+
+#board {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: manipulation;
+  cursor: pointer;
+  outline: none;
+}
+
+.paused {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 12px;
+  font-size: 1.3rem;
+  font-weight: 600;
+}
+
+.paused[hidden] {
+  display: none;
+}
+
+.paused p {
+  margin: 0;
+  padding: 6px 16px;
+  border-radius: 999px;
+  background: var(--panel);
+  box-shadow: var(--shadow);
+}
+
+.controls {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 4px 10px 12px;
+}
+
+.message {
+  min-height: 3.9em;
+  margin: 0;
+  display: grid;
+  place-items: center;
+  text-align: center;
+  font-size: 0.9rem;
+  line-height: 1.3;
+  color: var(--muted);
+}
+
+.actions {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 6px;
+}
+
+.actions button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 7px 0 5px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--panel);
+  font-size: 0.75rem;
+  box-shadow: var(--shadow);
+}
+
+.actions button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.actions button[aria-pressed='true'] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
+
+.pad {
+  display: grid;
+  grid-template-columns: repeat(9, 1fr);
+  gap: 5px;
+}
+
+.pad button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 54px;
+  padding: 2px 0;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--panel);
+  color: var(--accent);
+  font-size: 1.55rem;
+  font-weight: 600;
+  line-height: 1.1;
+  box-shadow: var(--shadow);
+}
+
+.pad button small {
+  font-size: 0.65rem;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.pad button.done {
+  opacity: 0.35;
+}
+
+.pad.notes button {
+  background: var(--accent-soft);
+  border-style: dashed;
+  border-color: var(--accent);
+}
+
+.actions button:active:not(:disabled),
+.pad button:active {
+  transform: scale(0.95);
+}
+
+/* Wide screens: controls sit beside the board with a 3x3 digit pad. */
+@media (min-width: 760px) and (min-aspect-ratio: 1/1), (orientation: landscape) and (min-width: 560px) {
+  main {
+    flex-direction: row;
+    align-items: center;
+  }
+
+  .board-area {
+    align-self: stretch;
+  }
+
+  .controls {
+    width: min(340px, 38vw);
+    padding: 8px 16px 16px 8px;
+    gap: 12px;
+  }
+
+  .pad {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+  }
+
+  .pad button {
+    min-height: clamp(40px, 11dvh, 76px);
+    font-size: clamp(1.2rem, 4.5dvh, 1.9rem);
+  }
+}
+
+/* Short landscape phones: trim vertical space. */
+@media (orientation: landscape) and (max-height: 480px) {
+  .bar {
+    padding: 4px 12px;
+  }
+
+  .message {
+    font-size: 0.8rem;
+    min-height: 2.4em;
+  }
+
+  .actions button span {
+    display: none;
+  }
+
+  .controls {
+    gap: 6px;
+    padding-bottom: 6px;
+  }
+
+  .pad {
+    gap: 5px;
+  }
+}
+
+/* --- dialogs -------------------------------------------------------------- */
+
+dialog {
+  width: min(360px, calc(100vw - 32px));
+  padding: 20px;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: 0 20px 50px rgb(0 0 0 / 30%);
+}
+
+dialog::backdrop {
+  background: rgb(10 15 30 / 45%);
+}
+
+dialog h2 {
+  margin: 0 0 4px;
+  font-size: 1.3rem;
+}
+
+dialog p {
+  margin: 0 0 14px;
+  color: var(--muted);
+}
+
+.choices {
+  display: grid;
+  gap: 8px;
+}
+
+.choices button {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--page);
+  font-weight: 600;
+  text-align: left;
+}
+
+.choices button small {
+  font-weight: 400;
+  color: var(--muted);
+  text-align: right;
+}
+
+.choices button:hover {
+  border-color: var(--accent);
+}
+
+.dialog-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.dialog-footer button:not(.primary) {
+  height: 34px;
+  padding: 0 14px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: transparent;
+}
+
+.dialog-footer button[hidden] {
+  display: none;
+}
+
+.results {
+  margin: 12px 0 0;
+  display: grid;
+  gap: 6px;
+}
+
+.results div {
+  display: flex;
+  justify-content: space-between;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.results dt {
+  color: var(--muted);
+}
+
+.results dd {
+  margin: 0;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.results div:last-child {
+  border-bottom: 0;
+}
+
+.help {
+  margin: 12px 0 0;
+  font-size: 0.9rem;
+}
+
+.dialog-footer.spread {
+  justify-content: space-between;
+  align-items: center;
+}
+
+/* --- lessons -------------------------------------------------------------- */
+
+.sheet {
+  width: min(560px, 100vw);
+  max-width: 100vw;
+  max-height: 100dvh;
+  padding: 14px;
+}
+
+.sheet-head {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.sheet-head select {
+  flex: 1;
+  min-width: 0;
+  height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--page);
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+}
+
+.sheet-head button {
+  height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: transparent;
+}
+
+.lesson-frame {
+  margin: 0 auto;
+  border-radius: 12px;
+  background: var(--page);
+}
+
+.lesson-frame canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.lesson-text {
+  min-height: 6.5em;
+  margin: 10px 2px 0;
+  color: var(--text);
+  line-height: 1.4;
+}
+
+.progress {
+  color: var(--muted);
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.dialog-footer button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* --- play history --------------------------------------------------------- */
+
+.stats {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.stats th,
+.stats td {
+  padding: 7px 4px;
+  border-bottom: 1px solid var(--border);
+  text-align: right;
+  font-size: 0.9rem;
+}
+
+.stats th:first-child,
+.stats td:first-child {
+  text-align: left;
+}
+
+.stats thead th {
+  color: var(--muted);
+  font-weight: 500;
+  font-size: 0.75rem;
+}
+
+dialog h3 {
+  margin: 16px 0 6px;
+  font-size: 0.95rem;
+}
+
+.recent {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-height: 22dvh;
+  overflow-y: auto;
+  font-size: 0.85rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.recent li {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 0;
+}
+
+/* Narrow phones: the title gives way to the controls. */
+@media (max-width: 420px) {
+  .bar h1 {
+    font-size: 1.05rem;
+  }
+
+  .bar {
+    gap: 6px;
+    padding: 8px 10px;
+  }
+
+  .chip {
+    padding: 0 9px;
+  }
+
+  .primary {
+    padding: 0 12px;
+  }
+}
+
+.choices button[hidden] {
+  display: none;
+}
