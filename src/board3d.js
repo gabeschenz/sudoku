@@ -159,6 +159,19 @@ export class Board3D {
     const selCol = selected >= 0 ? selected % 9 : -1;
     const selDigit = selected >= 0 ? values[selected] : 0;
 
+    // Rows and columns to shade: the selected cell's own, plus those of every
+    // cell holding the same digit, so the cells still open to it stand out.
+    const rows = new Set([selRow]);
+    const cols = new Set([selCol]);
+    if (selDigit) {
+      for (let i = 0; i < 81; i++) {
+        if (values[i] === selDigit) {
+          rows.add(Math.floor(i / 9));
+          cols.add(i % 9);
+        }
+      }
+    }
+
     for (let i = 0; i < 81; i++) {
       const tile = this.tiles[i];
       const isSelected = i === selected;
@@ -171,7 +184,7 @@ export class Board3D {
       else if (isSelected) color = p.selected;
       else if (isConflict) color = p.conflict;
       else if (selDigit && values[i] === selDigit) color = p.same;
-      else if (Math.floor(i / 9) === selRow || i % 9 === selCol) color = p.line;
+      else if (rows.has(Math.floor(i / 9)) || cols.has(i % 9)) color = p.line;
 
       tile.targetColor.set(color);
       if (!tile.colorSet) {
