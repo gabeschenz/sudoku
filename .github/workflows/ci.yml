@@ -2,7 +2,6 @@ name: CI
 
 on:
   push:
-    branches: [main]
   pull_request:
   # Lets the site be published by hand from the Actions tab.
   workflow_dispatch:
@@ -27,17 +26,16 @@ jobs:
       - run: npm test
       - run: npm run build
       # Keeps the built site so the deploy job below can publish it.
-      - if: github.event_name != 'pull_request'
+      - if: github.event_name != 'pull_request' && github.ref_name == github.event.repository.default_branch
         uses: actions/upload-pages-artifact@v3
         with:
           path: dist
 
-  # Publishes the game to GitHub Pages on every push to main, or when run by
-  # hand. GitHub only allows deploys from branches listed under Settings >
-  # Environments > github-pages (the default branch, unless changed).
-  # One-time setup: repository Settings > Pages > Source: "GitHub Actions".
+  # Publishes the game to GitHub Pages from the default branch, on every push
+  # or when run by hand. (GitHub Pages only accepts deploys from the default
+  # branch unless Settings > Environments > github-pages says otherwise.)
   deploy:
-    if: github.event_name != 'pull_request'
+    if: github.event_name != 'pull_request' && github.ref_name == github.event.repository.default_branch
     needs: build
     runs-on: ubuntu-latest
     permissions:
