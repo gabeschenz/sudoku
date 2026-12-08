@@ -7,8 +7,10 @@ updates:
     schedule:
       interval: weekly
     groups:
+      # Major versions come as their own pull requests.
       npm:
         patterns: ["*"]
+        update-types: [minor, patch]
   - package-ecosystem: github-actions
     directory: /
     schedule:

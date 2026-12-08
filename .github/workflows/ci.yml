@@ -24,16 +24,29 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      # Fails the build on known high-severity vulnerabilities or on packages
-      # whose registry signatures do not check out.
-      - run: npm run audit
       - run: npm test
       - run: npm run build
+      # Confirms the built page carries the security policy and obeys it.
+      - run: npm run check:csp
       # Keeps the built site so the deploy job below can publish it.
       - if: github.event_name != 'pull_request' && github.ref_name == github.event.repository.default_branch
         uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: dist
+
+  # Fails on known high-severity vulnerabilities or on packages whose registry
+  # signatures do not check out. Kept apart from the build so a new advisory
+  # shows up as a red check without stopping the site from being published.
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run audit
 
   # Publishes the game to GitHub Pages from the default branch, on every push
   # or when run by hand. (GitHub Pages only accepts deploys from the default

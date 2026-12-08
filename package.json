@@ -9,6 +9,7 @@
     "build:single": "SINGLE_FILE=1 vite build",
     "preview": "vite preview",
     "test": "vitest run",
+    "check:csp": "node scripts/check-csp.mjs",
     "audit": "npm audit --audit-level=high && npm audit signatures"
   },
   "dependencies": {
