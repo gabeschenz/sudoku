@@ -1,0 +1,73 @@
+import { describe, expect, it } from 'vitest';
+import { boardShading } from '../src/highlight.js';
+import { findConflicts } from '../src/sudoku.js';
+
+const cell = (r, c) => r * 9 + c;
+const board = (entries) => {
+  const values = Array(81).fill(0);
+  for (const [r, c, d] of entries) values[cell(r, c)] = d;
+  return values;
+};
+const shade = (values, selected, hidden = false) =>
+  boardShading({ values, selected, conflicts: findConflicts(values), hidden });
+
+describe('board shading', () => {
+  it('shades nothing with no selection', () => {
+    const { digit, line, blocked } = shade(board([[0, 0, 5]]), -1);
+    expect(digit).toBe(0);
+    expect(line.size).toBe(0);
+    expect(blocked.size).toBe(0);
+  });
+
+  it('shades only the row and column of a selected empty cell', () => {
+    const { digit, line, blocked } = shade(board([[0, 0, 5]]), cell(4, 4));
+    expect(digit).toBe(0);
+    expect(line.size).toBe(17);
+    expect(line.has(cell(4, 0))).toBe(true);
+    expect(line.has(cell(0, 4))).toBe(true);
+    expect(line.has(cell(3, 3))).toBe(false);
+    expect(blocked.size).toBe(0);
+  });
+
+  it('rules a digit out of the box as well as the row and column', () => {
+    const { digit, blocked } = shade(board([[0, 0, 5]]), cell(0, 0));
+    expect(digit).toBe(5);
+    expect(blocked.has(cell(1, 1))).toBe(true); // same box only
+    expect(blocked.has(cell(0, 8))).toBe(true); // same row
+    expect(blocked.has(cell(8, 0))).toBe(true); // same column
+    expect(blocked.has(cell(4, 4))).toBe(false); // still open
+    expect(blocked.size).toBe(20);
+  });
+
+  it('keeps the selected row and column separate from the ruled-out cells', () => {
+    const values = board([[0, 0, 7], [4, 5, 7]]);
+    const { line, blocked } = shade(values, cell(0, 0));
+    expect(line.size).toBe(17);
+    // A cell ruled out only by the other 7 is not part of the selected row or column.
+    expect(blocked.has(cell(4, 8))).toBe(true);
+    expect(line.has(cell(4, 8))).toBe(false);
+  });
+
+  it('shades only empty cells, so a finished digit does not tint the whole board', () => {
+    const solved = '534678912672195348198342567859761423426853791713924856961537284287419635345286179';
+    const values = [...solved].map(Number);
+    values[cell(8, 8)] = 0; // one gap, which needs a 9
+    const { blocked } = shade(values, cell(0, 0)); // a 5, already all placed
+    expect([...blocked]).toEqual([cell(8, 8)]);
+  });
+
+  it('ignores entries that break a rule', () => {
+    // Two 4s in row 0: both are flagged, and neither rules out its column.
+    const values = board([[0, 0, 4], [0, 6, 4], [5, 3, 4]]);
+    const { blocked } = shade(values, cell(5, 3));
+    expect(blocked.has(cell(8, 6))).toBe(false); // column of a duplicate
+    expect(blocked.has(cell(8, 3))).toBe(true); // column of the valid 4
+  });
+
+  it('gives nothing away about digits while the game is paused', () => {
+    const { digit, line, blocked } = shade(board([[0, 0, 5], [4, 4, 5]]), cell(0, 0), true);
+    expect(digit).toBe(0);
+    expect(line.size).toBe(17);
+    expect(blocked.size).toBe(0);
+  });
+});

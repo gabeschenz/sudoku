@@ -4,6 +4,7 @@
 
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { boardShading } from './highlight.js';
 
 const TILE = 0.93; // tile width; cells are 1 unit apart
 const DEPTH = 0.28; // tile thickness
@@ -155,9 +156,9 @@ export class Board3D {
     this.view = view;
     const p = this.palette;
     const { values, notes, given, selected, conflicts, hintCell, hidden, tints, noteMarks } = view;
-    const selRow = selected >= 0 ? Math.floor(selected / 9) : -1;
-    const selCol = selected >= 0 ? selected % 9 : -1;
-    const selDigit = selected >= 0 ? values[selected] : 0;
+    // The selected row and column, plus, for a filled cell, every empty cell
+    // its digit is ruled out of, so the cells still open to it stand out.
+    const { digit: selDigit, line, blocked } = boardShading({ values, selected, conflicts, hidden });
 
     for (let i = 0; i < 81; i++) {
       const tile = this.tiles[i];
@@ -171,7 +172,8 @@ export class Board3D {
       else if (isSelected) color = p.selected;
       else if (isConflict) color = p.conflict;
       else if (selDigit && values[i] === selDigit) color = p.same;
-      else if (Math.floor(i / 9) === selRow || i % 9 === selCol) color = p.line;
+      else if (line.has(i)) color = p.line;
+      else if (blocked.has(i)) color = p.blocked;
 
       tile.targetColor.set(color);
       if (!tile.colorSet) {
