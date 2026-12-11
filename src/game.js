@@ -1,6 +1,7 @@
 // Game state: the player's entries, pencil notes, unlimited undo/redo,
 // the timer, and saving to browser storage. No rendering code lives here.
 
+import { isChallenge } from './share.js';
 import { PEERS, computeCandidates, findConflicts, findHint, generate } from './sudoku.js';
 
 const bit = (d) => 1 << (d - 1);
@@ -21,6 +22,8 @@ export class Game {
     this.completed = false;
     // Player preference: keep every empty cell's notes filled in automatically.
     this.autoNotes = false;
+    // For a board a friend shared: their result, { ms, hints }, or null.
+    this.challenge = null;
   }
 
   // --- change notification -------------------------------------------------
@@ -38,7 +41,20 @@ export class Game {
 
   newGame(difficulty, rng) {
     const { puzzle, solution } = generate(difficulty, rng);
+    this.begin({ puzzle, solution, difficulty });
+  }
+
+  /**
+   * Starts a board someone shared (see share.js), with the time to beat when
+   * one came with it.
+   */
+  startShared({ puzzle, solution, difficulty, challenge }) {
+    this.begin({ puzzle: puzzle.slice(), solution: solution.slice(), difficulty, challenge });
+  }
+
+  begin({ puzzle, solution, difficulty, challenge = null }) {
     this.difficulty = difficulty;
+    this.challenge = challenge;
     this.puzzle = puzzle;
     this.solution = solution;
     this.values = puzzle.slice();
@@ -65,7 +81,7 @@ export class Game {
 
   serialize() {
     const { difficulty, puzzle, solution, values, notes, undoStack, redoStack } = this;
-    const { elapsedMs, hintsUsed, completed } = this;
+    const { elapsedMs, hintsUsed, completed, challenge } = this;
     return {
       version: 1,
       difficulty,
@@ -78,6 +94,7 @@ export class Game {
       elapsedMs,
       hintsUsed,
       completed,
+      challenge,
     };
   }
 
@@ -98,6 +115,8 @@ export class Game {
       elapsedMs: Number(data.elapsedMs) || 0,
       hintsUsed: Number(data.hintsUsed) || 0,
       completed: Boolean(data.completed),
+      // Saves from before sharing existed have no challenge.
+      challenge: isChallenge(data.challenge) ? data.challenge : null,
       loaded: true,
     });
     this.emit({ type: 'restore' });
@@ -105,6 +124,11 @@ export class Game {
   }
 
   // --- queries -------------------------------------------------------------
+
+  /** True when the given clues match `puzzle` exactly. */
+  isPuzzle(puzzle) {
+    return this.loaded && puzzle.length === 81 && puzzle.every((v, i) => v === this.puzzle[i]);
+  }
 
   isGiven(i) {
     return this.puzzle[i] !== 0;

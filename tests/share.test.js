@@ -1,0 +1,174 @@
+import { describe, expect, it } from 'vitest';
+import { Game, loadGame, saveGame } from '../src/game.js';
+import { buildShareUrl, challengeText, compareTimes, isChallenge, readShare } from '../src/share.js';
+import { generate, mulberry32 } from '../src/sudoku.js';
+
+const BASE = 'https://example.github.io/sudoku/';
+const hashOf = (url) => url.slice(url.indexOf('#'));
+
+const fakeStorage = () => {
+  const map = new Map();
+  return { getItem: (k) => map.get(k) ?? null, setItem: (k, v) => map.set(k, v) };
+};
+
+describe('share links', () => {
+  it('carries the exact board, level, time, and hints to the other player', () => {
+    for (const [i, difficulty] of ['easy', 'medium', 'hard', 'expert'].entries()) {
+      const { puzzle, solution } = generate(difficulty, mulberry32(100 + i));
+      const url = buildShareUrl(BASE, { puzzle, difficulty, ms: 225_400, hints: 2 });
+      expect(url.startsWith(`${BASE}#`)).toBe(true);
+      const shared = readShare(hashOf(url));
+      expect(shared.puzzle).toEqual(puzzle);
+      expect(shared.solution).toEqual(solution);
+      expect(shared.difficulty).toBe(difficulty);
+      expect(shared.challenge).toEqual({ ms: 225_000, hints: 2 });
+    }
+  });
+
+  it('drops any old "#..." part of the page address', () => {
+    const { puzzle } = generate('easy', mulberry32(1));
+    const url = buildShareUrl(`${BASE}#v=1&board=old`, { puzzle, difficulty: 'easy', ms: 60_000 });
+    expect(url.split('#')).toHaveLength(2);
+  });
+
+  it('can share a board with no time to beat', () => {
+    const { puzzle } = generate('easy', mulberry32(2));
+    const shared = readShare(hashOf(buildShareUrl(BASE, { puzzle, difficulty: 'easy' })));
+    expect(shared.puzzle).toEqual(puzzle);
+    expect(shared.challenge).toBeNull();
+  });
+
+  it('ignores addresses that hold no shared board', () => {
+    expect(readShare('')).toBeNull();
+    expect(readShare('#')).toBeNull();
+    expect(readShare('#section-2')).toBeNull();
+    expect(readShare(undefined)).toBeNull();
+  });
+
+  describe('rejects damaged or tampered links', () => {
+    const { puzzle } = generate('medium', mulberry32(3));
+    const good = new URLSearchParams(hashOf(buildShareUrl(BASE, { puzzle, difficulty: 'medium', ms: 90_000 })).slice(1));
+    const withParam = (key, value) => {
+      const params = new URLSearchParams(good);
+      if (value === null) params.delete(key);
+      else params.set(key, value);
+      return `#${params}`;
+    };
+
+    it('a board that is cut short, too long, or not digits', () => {
+      const board = good.get('board');
+      expect(readShare(withParam('board', board.slice(0, 80)))).toEqual({ error: 'board' });
+      expect(readShare(withParam('board', `${board}1`))).toEqual({ error: 'board' });
+      expect(readShare(withParam('board', `${board.slice(0, 80)}x`))).toEqual({ error: 'board' });
+      expect(readShare(withParam('board', `<script>${board.slice(8)}`))).toEqual({ error: 'board' });
+    });
+
+    it('a board that breaks the rules', () => {
+      const board = [...good.get('board')];
+      const first = board.findIndex((c) => c !== '0');
+      const empty = board.findIndex((c, i) => c === '0' && Math.floor(i / 9) === Math.floor(first / 9));
+      board[empty] = board[first]; // the same digit twice in one row
+      expect(readShare(withParam('board', board.join('')))).toEqual({ error: 'board' });
+    });
+
+    it('a board with more than one solution, or none', () => {
+      expect(readShare(withParam('board', '0'.repeat(81)))).toEqual({ error: 'board' });
+      const board = [...good.get('board')];
+      const given = board.findIndex((c) => c !== '0');
+      board[given] = '0'; // usually opens up more solutions
+      const shared = readShare(withParam('board', board.join('')));
+      if (shared.error) expect(shared.error).toBe('board');
+      else expect(shared.puzzle[given]).toBe(0);
+    });
+
+    it('an unknown version, or a missing one', () => {
+      expect(readShare(withParam('v', '2'))).toEqual({ error: 'version' });
+      expect(readShare(withParam('v', null))).toEqual({ error: 'version' });
+    });
+
+    it('a time or hint count that is not a sensible whole number', () => {
+      for (const time of ['0', '-5', '1.5', 'abc', '', '999999', '1e3']) {
+        expect(readShare(withParam('time', time))).toEqual({ error: 'time' });
+      }
+      for (const hints of ['-1', '82', 'x', '']) {
+        expect(readShare(withParam('hints', hints))).toEqual({ error: 'time' });
+      }
+    });
+
+    it('an address far longer than a real link', () => {
+      expect(readShare(`#board=${'1'.repeat(400)}`)).toEqual({ error: 'too-long' });
+    });
+
+    it('a level label that does not fit the puzzle', () => {
+      const { puzzle: easy } = generate('easy', mulberry32(4));
+      const asExpert = buildShareUrl(BASE, { puzzle: easy, difficulty: 'expert', ms: 1000 });
+      expect(readShare(hashOf(asExpert)).difficulty).toBe('easy');
+      expect(readShare(withParam('level', 'impossible')).difficulty).toBe('medium');
+    });
+  });
+
+  it('writes the challenge message', () => {
+    expect(challengeText('3:45')).toBe('I finished this board in 3:45. How fast can you finish it?');
+    expect(challengeText('3:45', 1)).toBe('I finished this board in 3:45 with 1 hint. How fast can you finish it?');
+    expect(challengeText('12:03', 4)).toBe('I finished this board in 12:03 with 4 hints. How fast can you finish it?');
+  });
+
+  it('compares times to the second', () => {
+    expect(compareTimes(200_900, 225_000)).toEqual({ winner: 'you', gap: 25_000 });
+    expect(compareTimes(230_000, 225_000)).toEqual({ winner: 'them', gap: 5_000 });
+    expect(compareTimes(225_700, 225_000)).toEqual({ winner: 'tie', gap: 0 });
+  });
+
+  it('checks saved challenges', () => {
+    expect(isChallenge({ ms: 225_000, hints: 0 })).toBe(true);
+    expect(isChallenge(null)).toBe(false);
+    expect(isChallenge({ ms: 'soon', hints: 0 })).toBe(false);
+    expect(isChallenge({ ms: 225_000, hints: -1 })).toBe(false);
+  });
+});
+
+describe('playing a shared board', () => {
+  it('starts the exact board with a fresh clock and the time to beat', () => {
+    const { puzzle } = generate('hard', mulberry32(5));
+    const shared = readShare(hashOf(buildShareUrl(BASE, { puzzle, difficulty: 'hard', ms: 300_000, hints: 1 })));
+    const game = new Game();
+    game.newGame('easy', mulberry32(6));
+    game.elapsedMs = 50_000;
+    game.startShared(shared);
+    expect(game.puzzle).toEqual(puzzle);
+    expect(game.values).toEqual(puzzle);
+    expect(game.difficulty).toBe('hard');
+    expect(game.elapsedMs).toBe(0);
+    expect(game.challenge).toEqual({ ms: 300_000, hints: 1 });
+    expect(game.isPuzzle(puzzle)).toBe(true);
+  });
+
+  it('keeps the time to beat through a save and reload', () => {
+    const { puzzle } = generate('easy', mulberry32(7));
+    const shared = readShare(hashOf(buildShareUrl(BASE, { puzzle, difficulty: 'easy', ms: 61_000 })));
+    const game = new Game();
+    game.startShared(shared);
+    const storage = fakeStorage();
+    saveGame(game, storage);
+    const again = new Game();
+    expect(loadGame(again, storage)).toBe(true);
+    expect(again.challenge).toEqual({ ms: 61_000, hints: 0 });
+  });
+
+  it('a new game drops the challenge', () => {
+    const { puzzle } = generate('easy', mulberry32(8));
+    const game = new Game();
+    game.startShared(readShare(hashOf(buildShareUrl(BASE, { puzzle, difficulty: 'easy', ms: 61_000 }))));
+    game.newGame('easy', mulberry32(9));
+    expect(game.challenge).toBeNull();
+  });
+
+  it('ignores a damaged challenge in a saved game', () => {
+    const game = new Game();
+    game.newGame('easy', mulberry32(10));
+    const data = { ...game.serialize(), challenge: { ms: 'never' } };
+    const again = new Game();
+    expect(again.restore(data)).toBe(true);
+    expect(again.challenge).toBeNull();
+  });
+});

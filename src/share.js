@@ -1,0 +1,134 @@
+// Shared boards: a link that carries one exact puzzle, plus the time (and hint
+// count) of the player who sent it, so a friend can play the same board and
+// try to beat that time.
+//
+// Puzzles are generated from Math.random and no seed is kept, so the link
+// carries the 81 given clues themselves. That also keeps old links working
+// even if the generator changes later.
+//
+// The data sits in the part of the address after "#", which browsers never
+// send to the web server. Everything is checked before use, because anyone
+// can edit a link by hand.
+
+import { DIFFICULTIES, countSolutions, findConflicts, grade, solve } from './sudoku.js';
+
+const VERSION = '1';
+// Generous upper bounds: 99:59:59 and every cell hinted.
+const MAX_SECONDS = 99 * 3600 + 59 * 60 + 59;
+const MAX_HINTS = 81;
+// Anything longer than this is not one of our links.
+const MAX_HASH_LENGTH = 300;
+// No sudoku with fewer than 17 clues has a single solution.
+const MIN_CLUES = 17;
+
+// Which grades fit each level (see grade() in sudoku.js).
+const LEVEL_GRADES = { easy: [1], medium: [1], hard: [2], expert: [3, 4] };
+
+/**
+ * The level to show for a puzzle whose label is missing or does not fit its
+ * grade. Easy and Medium need the same logic and differ only in clues (the
+ * generator leaves about 40 and about 30), so split them halfway.
+ */
+function levelForGrade(level, clues) {
+  if (level === 1) return clues >= 35 ? 'easy' : 'medium';
+  return level === 2 ? 'hard' : 'expert';
+}
+
+/**
+ * Builds the address to share. `base` is the page address without any "#".
+ * `ms` and `hints` are the sender's result; leave `ms` out to share the
+ * board with no time to beat.
+ */
+export function buildShareUrl(base, { puzzle, difficulty, ms, hints = 0 }) {
+  const params = new URLSearchParams({ v: VERSION, level: difficulty, board: puzzle.join('') });
+  if (ms !== undefined) {
+    params.set('time', String(Math.min(MAX_SECONDS, Math.max(1, Math.floor(ms / 1000)))));
+    params.set('hints', String(Math.min(MAX_HINTS, Math.max(0, Math.floor(hints) || 0))));
+  }
+  return `${base.split('#')[0]}#${params}`;
+}
+
+/** The message that goes with the link. */
+export function challengeText(timeText, hints = 0) {
+  const help = hints ? ` with ${hints} ${hints === 1 ? 'hint' : 'hints'}` : '';
+  return `I finished this board in ${timeText}${help}. How fast can you finish it?`;
+}
+
+const wholeNumber = (text, max) => {
+  if (!/^\d{1,6}$/.test(text ?? '')) return null;
+  const n = Number(text);
+  return n <= max ? n : null;
+};
+
+/**
+ * Reads a shared board from the "#..." part of an address.
+ *
+ * Returns null when the address holds no shared board at all, { error } when
+ * it holds one that is damaged or not a valid puzzle, and otherwise
+ * { puzzle, solution, difficulty, challenge }, where challenge is
+ * { ms, hints } or null when no time came with the board.
+ */
+export function readShare(hash) {
+  const text = String(hash ?? '').replace(/^#/, '');
+  if (!text) return null;
+  if (text.length > MAX_HASH_LENGTH) return { error: 'too-long' };
+  let params;
+  try {
+    params = new URLSearchParams(text);
+  } catch {
+    return { error: 'unreadable' };
+  }
+  if (!params.has('board')) return null;
+  if (params.get('v') !== VERSION) return { error: 'version' };
+
+  const board = params.get('board');
+  if (!/^[0-9]{81}$/.test(board)) return { error: 'board' };
+  const puzzle = [...board].map(Number);
+  const clues = puzzle.filter(Boolean).length;
+  if (clues < MIN_CLUES || findConflicts(puzzle).size) return { error: 'board' };
+  if (countSolutions(puzzle, 2) !== 1) return { error: 'board' };
+  const solution = solve(puzzle);
+
+  // The level is only a label, so trust it only when it fits the puzzle.
+  const label = params.get('level');
+  const level = grade(puzzle);
+  const difficulty =
+    DIFFICULTIES.includes(label) && LEVEL_GRADES[label].includes(level) ? label : levelForGrade(level, clues);
+
+  let challenge = null;
+  if (params.has('time')) {
+    const seconds = wholeNumber(params.get('time'), MAX_SECONDS);
+    if (!seconds) return { error: 'time' };
+    const hints = params.has('hints') ? wholeNumber(params.get('hints'), MAX_HINTS) : 0;
+    if (hints === null) return { error: 'time' };
+    challenge = { ms: seconds * 1000, hints };
+  }
+  return { puzzle, solution, difficulty, challenge };
+}
+
+/** True when a saved challenge looks like one readShare would produce. */
+export function isChallenge(value) {
+  return (
+    value !== null &&
+    typeof value === 'object' &&
+    Number.isInteger(value.ms) &&
+    value.ms >= 1000 &&
+    value.ms <= MAX_SECONDS * 1000 &&
+    Number.isInteger(value.hints) &&
+    value.hints >= 0 &&
+    value.hints <= MAX_HINTS
+  );
+}
+
+/**
+ * Compares the player's time with the one they were challenged with, to the
+ * second (the same precision the clock shows). Returns the gap in ms and who
+ * was faster: 'you', 'them', or 'tie'.
+ */
+export function compareTimes(yourMs, theirMs) {
+  const yours = Math.floor(yourMs / 1000);
+  const theirs = Math.floor(theirMs / 1000);
+  const gap = Math.abs(yours - theirs) * 1000;
+  if (yours === theirs) return { winner: 'tie', gap: 0 };
+  return { winner: yours < theirs ? 'you' : 'them', gap };
+}

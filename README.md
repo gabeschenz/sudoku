@@ -24,6 +24,11 @@ viewed straight-on so the grid stays square.
   auto-notes mode pencils every possible digit into every empty cell and
   keeps the notes current.
 - **Tutorial** with ten illustrated lessons, from the rules to the X-Wing.
+- **Challenge a friend**: after you solve a board, send it with your time,
+  for example "I finished this board in 3:45. How fast can you finish it?".
+  Your friend opens the link and plays the exact same board, with your time
+  shown as the one to beat and a comparison when they finish. See
+  [Sharing a board](#sharing-a-board).
 - **Play history**: wins, best time, and average time per level, stored on
   the device.
 - **Appearance settings**: eight color schemes, custom colors, and six fonts.
@@ -59,10 +64,42 @@ time only, in the repository's Settings > Pages, set Source to "GitHub
 Actions". Then open the Pages address on your phone and use Menu > Install
 app (or, on iPhone, Safari's Share button > Add to Home Screen).
 
+## Sharing a board
+
+When you solve a puzzle, press **Challenge a friend** on the Solved screen
+(it is also in the Menu until you start another game). On phones this opens
+the share sheet, so you choose who gets it and with which app; elsewhere the
+message and link are copied for you to paste. The game never sends anything
+on its own.
+
+The link carries the board itself, in the part after `#`, which the browser
+does not send to the web server:
+
+```
+https://<your site>/#v=1&level=hard&board=000850021000012400...&time=225&hints=0
+```
+
+- `board` is the 81 given cells, row by row, with `0` for an empty cell.
+  Puzzles are generated at random with no saved seed, so the clues travel in
+  the link; this also keeps old links working if the generator changes.
+- `level` is the difficulty label. It is only trusted when it fits how hard
+  the puzzle really is.
+- `time` (whole seconds) and `hints` are the sender's result. Leave them out
+  to share a board with no time to beat.
+
+Anyone can edit a link, so the game checks it before use: the board must be
+81 digits with no broken rules and exactly one solution, and the numbers must
+be sensible. A link that fails any check is not opened, and the game says so.
+If you already have a puzzle under way, the game asks before replacing it.
+
+The link opens the game in the browser. An installed copy (from the home
+screen) keeps its own saved games on some phones, iPhone in particular, so a
+challenge opened from a message plays in the browser.
+
 ## Security
 
 The game has no server, accounts, or network calls; everything stays in the
-browser. The hosted build also ships a Content Security Policy so the browser
+browser. Shared boards travel only in the link you choose to send. The hosted build also ships a Content Security Policy so the browser
 only runs code from the site itself. Package versions and GitHub Actions are
 pinned to exact versions, CI fails on known high-severity vulnerabilities, and
 Dependabot proposes updates weekly.
@@ -77,6 +114,7 @@ Dependabot proposes updates weekly.
 | `src/appearance.js` | Color schemes, fonts, and the readability guard |
 | `src/tutorial.js` | Tutorial lessons (examples in `src/tutorial-data.js`) |
 | `src/history.js` | Play history |
+| `src/share.js` | Share links: building them, checking them, comparing times |
 | `src/main.js` | Page wiring: input, dialogs, timer |
 | `scripts/` | Regenerate tutorial examples and app icons |
 
