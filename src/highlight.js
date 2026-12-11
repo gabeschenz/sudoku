@@ -1,7 +1,7 @@
 // Which cells the board shades around the selection. Pure logic, so it can be
 // tested without WebGL; Board3D turns the result into colours.
 
-import { PEERS, colOf, rowOf } from './sudoku.js';
+import { UNITS, boxOf, colOf, rowOf } from './sudoku.js';
 
 /**
  * Works out the shading for the board.
@@ -13,9 +13,11 @@ import { PEERS, colOf, rowOf } from './sudoku.js';
  * Returns:
  *   digit   - the selected cell's digit, or 0 (also 0 while hidden)
  *   line    - Set of cells in the selected cell's row and column
- *   blocked - Set of empty cells that cannot take `digit`, because a correctly
- *             placed copy of it shares their row, column or box. The empty
- *             cells left out are the ones where the digit can still go.
+ *   blocked - Set of cells the digit is ruled out of: the whole row and column
+ *             of every correctly placed copy of it, plus the empty cells in
+ *             that copy's box. The empty cells left out are the ones where the
+ *             digit can still go. Empty once all nine copies are placed, so a
+ *             finished digit does not tint the whole board.
  */
 export function boardShading({ values, selected, conflicts, hidden = false }) {
   const line = new Set();
@@ -33,11 +35,16 @@ export function boardShading({ values, selected, conflicts, hidden = false }) {
 
   // Entries that break a rule are left out: one of them is wrong, and shading
   // from the wrong one would mark cells closed that are really still open.
+  const copies = [];
   for (let i = 0; i < 81; i++) {
-    if (values[i] !== digit || conflicts.has(i)) continue;
-    for (const peer of PEERS[i]) {
-      if (!values[peer]) blocked.add(peer);
-    }
+    if (values[i] === digit && !conflicts.has(i)) copies.push(i);
+  }
+  if (copies.length === 9) return { digit, line, blocked };
+
+  for (const i of copies) {
+    for (const cell of UNITS[rowOf(i)]) blocked.add(cell);
+    for (const cell of UNITS[9 + colOf(i)]) blocked.add(cell);
+    for (const cell of UNITS[18 + boxOf(i)]) if (!values[cell]) blocked.add(cell);
   }
   return { digit, line, blocked };
 }

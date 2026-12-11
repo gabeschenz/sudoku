@@ -156,8 +156,8 @@ export class Board3D {
     this.view = view;
     const p = this.palette;
     const { values, notes, given, selected, conflicts, hintCell, hidden, tints, noteMarks } = view;
-    // The selected row and column, plus, for a filled cell, every empty cell
-    // its digit is ruled out of, so the cells still open to it stand out.
+    // The selected row and column, plus, for a filled cell, the rows, columns
+    // and boxes its digit is ruled out of, so the cells still open to it stand out.
     const { digit: selDigit, line, blocked } = boardShading({ values, selected, conflicts, hidden });
 
     for (let i = 0; i < 81; i++) {
@@ -172,8 +172,8 @@ export class Board3D {
       else if (isSelected) color = p.selected;
       else if (isConflict) color = p.conflict;
       else if (selDigit && values[i] === selDigit) color = p.same;
-      else if (line.has(i)) color = p.line;
-      else if (blocked.has(i)) color = p.blocked;
+      else if (line.has(i)) color = selDigit ? p.cross : p.line;
+      else if (blocked.has(i)) color = p.line;
 
       tile.targetColor.set(color);
       if (!tile.colorSet) {

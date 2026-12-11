@@ -133,16 +133,15 @@ export function resolveAppearance(settings, systemDark) {
   };
   const line = safeSurface(base.line);
   const same = safeSurface(base.same);
-  // Empty cells the selected digit is ruled out of: halfway between the tile
-  // and the row and column highlight, so the selected row and column still
-  // stand out from them.
-  const blocked = safeSurface(mix(base.tile, line, 0.5));
+  // The selected row and column while a digit is selected: a step darker than
+  // the row and column highlight, which then marks where the digit is ruled out.
+  const cross = safeSurface(mix(line, same, 0.45));
   const tileGiven = safeSurface(mix(base.tile, darkTiles ? '#000000' : base.ink, darkTiles ? 0.18 : 0.07));
   const conflict = safeSurface(mix(base.tile, darkTiles ? '#ff4d5e' : '#e5484d', darkTiles ? 0.3 : 0.25));
   const hint = safeSurface(darkTiles ? '#6e5512' : '#ffd65c');
 
   // The player's digits never sit on a given tile.
-  const surfaces = [base.tile, line, blocked, same, hint];
+  const surfaces = [base.tile, line, cross, same, hint];
   const entry = readable(base.entry, surfaces, 3.5);
   const selectedInk = readable(base.tile, [base.selected], 4.5);
 
@@ -156,7 +155,7 @@ export function resolveAppearance(settings, systemDark) {
       tile: base.tile,
       tileGiven,
       line,
-      blocked,
+      cross,
       same,
       selected: base.selected,
       conflict,

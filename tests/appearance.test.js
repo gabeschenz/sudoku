@@ -13,10 +13,10 @@ import {
 
 /** Every pairing of digit colour and tile colour that can appear on the board. */
 function expectReadable({ palette: p }) {
-  for (const bg of [p.tile, p.tileGiven, p.line, p.same, p.hint, p.conflict]) {
+  for (const bg of [p.tile, p.tileGiven, p.line, p.cross, p.same, p.hint, p.conflict]) {
     expect(contrast(p.ink, bg)).toBeGreaterThanOrEqual(4.5);
   }
-  for (const bg of [p.tile, p.line, p.blocked, p.same, p.hint]) {
+  for (const bg of [p.tile, p.line, p.cross, p.same, p.hint]) {
     expect(contrast(p.entry, bg)).toBeGreaterThanOrEqual(3.5);
     expect(contrast(p.note, bg)).toBeGreaterThanOrEqual(3);
   }

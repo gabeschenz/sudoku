@@ -29,31 +29,32 @@ describe('board shading', () => {
     expect(blocked.size).toBe(0);
   });
 
-  it('rules a digit out of the box as well as the row and column', () => {
-    const { digit, blocked } = shade(board([[0, 0, 5]]), cell(0, 0));
+  it('shades the whole row and column of the digit, and the empty cells in its box', () => {
+    const values = board([[0, 0, 5], [1, 1, 3], [0, 8, 2]]);
+    const { digit, blocked } = shade(values, cell(0, 0));
     expect(digit).toBe(5);
-    expect(blocked.has(cell(1, 1))).toBe(true); // same box only
-    expect(blocked.has(cell(0, 8))).toBe(true); // same row
+    expect(blocked.has(cell(0, 8))).toBe(true); // same row, filled
     expect(blocked.has(cell(8, 0))).toBe(true); // same column
+    expect(blocked.has(cell(2, 2))).toBe(true); // same box only, empty
+    expect(blocked.has(cell(1, 1))).toBe(false); // same box only, filled
     expect(blocked.has(cell(4, 4))).toBe(false); // still open
-    expect(blocked.size).toBe(20);
   });
 
-  it('keeps the selected row and column separate from the ruled-out cells', () => {
+  it('shades the lines of every copy, not just the selected one', () => {
     const values = board([[0, 0, 7], [4, 5, 7]]);
     const { line, blocked } = shade(values, cell(0, 0));
-    expect(line.size).toBe(17);
-    // A cell ruled out only by the other 7 is not part of the selected row or column.
-    expect(blocked.has(cell(4, 8))).toBe(true);
-    expect(line.has(cell(4, 8))).toBe(false);
+    expect(blocked.has(cell(4, 8))).toBe(true); // row of the other 7
+    expect(blocked.has(cell(8, 5))).toBe(true); // column of the other 7
+    expect(line.has(cell(4, 8))).toBe(false); // not the selected row or column
   });
 
-  it('shades only empty cells, so a finished digit does not tint the whole board', () => {
+  it('adds no shading once all nine copies are placed', () => {
     const solved = '534678912672195348198342567859761423426853791713924856961537284287419635345286179';
     const values = [...solved].map(Number);
     values[cell(8, 8)] = 0; // one gap, which needs a 9
-    const { blocked } = shade(values, cell(0, 0)); // a 5, already all placed
-    expect([...blocked]).toEqual([cell(8, 8)]);
+    const { line, blocked } = shade(values, cell(0, 0)); // a 5, already all placed
+    expect(line.size).toBe(17);
+    expect(blocked.size).toBe(0);
   });
 
   it('ignores entries that break a rule', () => {

@@ -15,10 +15,11 @@ viewed straight-on so the grid stays square.
   cell and explains why; pressing again fills it in. On Hard and Expert the
   first press is only a nudge (what to look for and where).
 - **Highlighting** of the selected cell's row and column, and of every cell
-  holding the same digit. When the selected cell holds a digit, the empty
-  cells that digit is ruled out of (by its row, column or box) are lightly
-  shaded, so the cells where it can still go stand out. Digits that break a
-  rule turn red and are left out of that shading.
+  holding the same digit. When the selected cell holds a digit, the rows and
+  columns of every copy of it are shaded, along with the empty cells in their
+  boxes, so the cells where it can still go stand out; the selected row and
+  column are a shade darker. Digits that break a rule turn red and are left
+  out of that shading.
 - **Unlimited undo and redo**, kept even if you close the page.
 - **Pencil notes**, tidied up automatically as you place digits. An optional
   auto-notes mode pencils every possible digit into every empty cell and
