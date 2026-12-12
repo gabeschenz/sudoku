@@ -204,6 +204,8 @@ describe('pasted challenges', () => {
     const twelve = buildShareUrl(BASE, { puzzle, difficulty: 'medium', ms: 225_000, hints: 12 });
     expect(readPastedShare(`${twelve}… good luck`).challenge).toEqual({ ms: 225_000, hints: 12 });
     expect(readPastedShare(`${twelve.slice(0, -1)}… good luck`)).toEqual({ error: 'board' });
+    const one = buildShareUrl(BASE, { puzzle, difficulty: 'medium', ms: 225_000, hints: 1 });
+    expect(readPastedShare(`${challengeText('3:45', 1)} ${one}...`).challenge).toEqual({ ms: 225_000, hints: 1 });
   });
 
   it('reports a link broken across lines as damaged', () => {

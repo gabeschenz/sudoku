@@ -101,8 +101,9 @@ choose Menu > Paste a challenge, or "Got a challenge from a friend?" on the
 New game screen. A box opens and, once the phone allows it, fills in from the
 clipboard and says which board it found; **Play this board** starts it. If the
 clipboard is refused or holds something else, paste into the box by hand.
-Once the link is found in the pasted text, the board gets the same checks as
-a tapped link.
+The pasted link has to be whole, as the game sends it; one that a message
+app cut off or broke across lines is reported as damaged. The board then gets
+the same checks as a tapped link.
 
 ## Security
 

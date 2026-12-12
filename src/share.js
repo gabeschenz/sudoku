@@ -184,9 +184,11 @@ function wordingAgrees(link, wording) {
  * copy installed on an iPhone home screen, which never opens links itself.
  *
  * Only the last link of ours in the text is read, since a copied
- * conversation has its newest message last. It has to be whole: a link that
- * was cut off, broken across lines or otherwise changed is reported as
- * damaged rather than guessed at. Two changes are undone first, since they
+ * conversation has its newest message last. It has to be a whole challenge
+ * link as the game sends it: one cut off, broken across lines or otherwise
+ * changed is reported as damaged rather than guessed at. The one cut that
+ * cannot always be seen is a two-digit hint count cut to one digit with no
+ * "…" after it and no challenge wording before it to check against. Two changes are undone first, since they
  * never alter a whole link: "&amp;" for "&" (copied out of a mail's HTML)
  * and %-escapes (a link re-encoded, or wrapped inside a mail scanner's link).
  *
@@ -224,11 +226,13 @@ export function readPastedShare(text) {
   // What follows the link: only another link's own parts may run on from it
   // (a mail scanner's "&data=..."), not digits or letters it lost a break to.
   const rest = payload.slice(link?.length ?? 0);
+  const wording = WORDING_BEFORE_LINK.exec(pasted.slice(Math.max(0, start - 200), start));
   // A message preview ends a cut-off link with "…". The link alone shows
   // such a cut everywhere but in a one-digit hint count, which could be the
-  // start of a two-digit one (the game never writes "05").
-  const mayBeCut = /&hints=[1-9]$/.test(payload) && /^[ \t]*(?:…|\.{2})/.test(pasted.slice(start + payload.length));
-  const wording = WORDING_BEFORE_LINK.exec(pasted.slice(Math.max(0, start - 200), start));
+  // start of a two-digit one (the game never writes "05"); wording before
+  // the link, when there is some, settles that instead.
+  const mayBeCut =
+    !wording && /&hints=[1-9]$/.test(payload) && /^[ \t]*(?:…|\.{2})/.test(pasted.slice(start + payload.length));
   if (
     !link ||
     (rest && !rest.startsWith('&')) ||
