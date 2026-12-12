@@ -84,6 +84,7 @@
       <h2>New game</h2>
       <p id="new-intro">Choose a difficulty.</p>
       <div id="levels" class="choices"></div>
+      <button id="new-paste" class="text-button" type="button">Got a challenge from a friend? Paste it here.</button>
       <div class="dialog-footer">
         <button id="restart" type="button">Restart this puzzle</button>
         <button id="new-cancel" type="button">Cancel</button>
@@ -129,12 +130,25 @@
       </div>
     </dialog>
 
+    <dialog id="paste-dialog">
+      <h2>Paste a challenge</h2>
+      <p id="paste-intro">Copy the message or link your friend sent, then paste it here.</p>
+      <textarea id="paste-text" class="paste-text" rows="4" aria-label="Challenge message or link" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
+      <p id="paste-found" class="help" role="status" hidden></p>
+      <p id="paste-error" class="help callout" role="alert" hidden></p>
+      <div class="dialog-footer">
+        <button id="paste-cancel" type="button">Cancel</button>
+        <button id="paste-open" class="primary" type="button">Play this board</button>
+      </div>
+    </dialog>
+
     <dialog id="menu-dialog">
       <h2>Menu</h2>
       <div class="choices">
         <button id="menu-learn" type="button">Learn techniques<small>Step-by-step lessons</small></button>
         <button id="menu-stats" type="button">Play history<small>Wins and times</small></button>
         <button id="menu-autonotes" type="button" aria-pressed="false">Auto-notes<small id="autonotes-state"></small></button>
+        <button id="menu-paste" type="button">Paste a challenge<small>Play a board a friend sent</small></button>
         <button id="menu-share" type="button" hidden>Challenge a friend<small>Send this board and your time</small></button>
         <p id="menu-share-status" class="help callout share-status" role="status" hidden></p>
         <button id="menu-install" type="button">Install app<small>Add to your home screen</small></button>

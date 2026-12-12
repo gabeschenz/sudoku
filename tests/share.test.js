@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Game, loadGame, saveGame } from '../src/game.js';
-import { buildShareUrl, challengeText, compareTimes, isChallenge, readShare } from '../src/share.js';
+import { buildShareUrl, challengeText, compareTimes, isChallenge, readPastedShare, readShare } from '../src/share.js';
 import { generate, mulberry32 } from '../src/sudoku.js';
 
 const BASE = 'https://example.github.io/sudoku/';
@@ -83,7 +83,8 @@ describe('share links', () => {
 
     it('an unknown version, or a missing one', () => {
       expect(readShare(withParam('v', '2'))).toEqual({ error: 'version' });
-      expect(readShare(withParam('v', null))).toEqual({ error: 'version' });
+      expect(readShare(withParam('v', null))).toEqual({ error: 'unreadable' });
+      expect(readShare(withParam('v', '0'))).toEqual({ error: 'unreadable' });
     });
 
     it('a time or hint count that is not a sensible whole number', () => {
@@ -124,6 +125,150 @@ describe('share links', () => {
     expect(isChallenge(null)).toBe(false);
     expect(isChallenge({ ms: 'soon', hints: 0 })).toBe(false);
     expect(isChallenge({ ms: 225_000, hints: -1 })).toBe(false);
+  });
+});
+
+describe('pasted challenges', () => {
+  const { puzzle } = generate('medium', mulberry32(11));
+  const url = buildShareUrl(BASE, { puzzle, difficulty: 'medium', ms: 225_000, hints: 0 });
+  const payload = url.slice(url.indexOf('#') + 1);
+  const other = generate('easy', mulberry32(5)).puzzle;
+  const older = buildShareUrl(BASE, { puzzle: other, difficulty: 'easy', ms: 100_000, hints: 0 });
+
+  it('finds the board in the whole message, the link, or the bare "#" part', () => {
+    const message = `${challengeText('3:45')} ${url}`;
+    for (const text of [message, url, `  ${url}\n`, `#${payload}`, payload, `Beat this:\n${payload}`, `> > ${payload}`]) {
+      const shared = readPastedShare(text);
+      expect(shared.puzzle, text).toEqual(puzzle);
+      expect(shared.challenge).toEqual({ ms: 225_000, hints: 0 });
+    }
+    expect(readPastedShare(`${message}\n\nSent from my phone`).puzzle).toEqual(puzzle);
+  });
+
+  it('finds the link inside quotes, brackets or punctuation', () => {
+    for (const text of [`“${url}”`, `"${url}"`, `<${url}>`, `«${url}»`, `(${url})`, `${url}.`, `${url}!`]) {
+      expect(readPastedShare(`Beat this ${text}`).puzzle, text).toEqual(puzzle);
+    }
+  });
+
+  it('says there is nothing there for text with no link of ours', () => {
+    for (const text of ['', '   ', undefined, 'see you at 3', BASE, 'https://example.com/#section-2', 'board=5']) {
+      expect(readPastedShare(text), String(text)).toBeNull();
+    }
+    for (const text of [
+      'https://trello.com/b/x#board=abc',
+      'See https://docs.example/#v=1.4 for details',
+      'https://other.example/#v=1&page=2',
+      'https://other.example/#v=3&board=abc',
+      'https://chess.example/#v=1&board=rnbqkbnr',
+      'https://game.example/#v=1&level=3&board=xyz',
+    ]) {
+      expect(readPastedShare(text), text).toBeNull();
+    }
+  });
+
+  it('reads a link re-encoded, wrapped in a mail scanner\'s link, or with "&amp;" for "&"', () => {
+    const wrapped = `https://safelinks.example/?url=${encodeURIComponent(url)}&data=1`;
+    for (const text of [
+      url.replaceAll('&', '%26'),
+      url.replace('board=', 'board%3D'),
+      wrapped,
+      `I'm 100% sure you can't beat this ${wrapped}`,
+      url.replaceAll('&', '&amp;'),
+    ]) {
+      const shared = readPastedShare(text);
+      expect(shared.puzzle, text).toEqual(puzzle);
+      expect(shared.challenge).toEqual({ ms: 225_000, hints: 0 });
+    }
+  });
+
+  it('reports a cut-off or changed link as damaged rather than guessing', () => {
+    const sent = buildShareUrl(BASE, { puzzle, difficulty: 'medium', ms: 225_000, hints: 13 });
+    const start = sent.indexOf('#v=1&') + 5;
+    // Cut anywhere, as a message preview does, with or without "…".
+    for (let cut = start; cut < sent.length; cut++) {
+      for (const end of ['', '…', '...']) {
+        const text = `${challengeText('3:45', 13)} ${sent.slice(0, cut)}${end}`;
+        expect(readPastedShare(text), text).toEqual({ error: 'board' });
+      }
+    }
+    expect(readPastedShare(url.replace('time=225', 'time=abc'))).toEqual({ error: 'board' });
+    expect(readPastedShare(`${url}5`)).toEqual({ error: 'board' });
+    expect(readPastedShare(`${url}Beat that!`)).toEqual({ error: 'board' });
+    // A link with no time to beat: the game always sends one.
+    expect(readPastedShare(buildShareUrl(BASE, { puzzle, difficulty: 'medium' }))).toEqual({ error: 'board' });
+  });
+
+  it('reads a whole link followed by "..." when its hint count cannot have been cut', () => {
+    expect(readPastedShare(`Beat this ${url}... good luck`).puzzle).toEqual(puzzle);
+    const twelve = buildShareUrl(BASE, { puzzle, difficulty: 'medium', ms: 225_000, hints: 12 });
+    expect(readPastedShare(`${twelve}… good luck`).challenge).toEqual({ ms: 225_000, hints: 12 });
+    expect(readPastedShare(`${twelve.slice(0, -1)}… good luck`)).toEqual({ error: 'board' });
+    const one = buildShareUrl(BASE, { puzzle, difficulty: 'medium', ms: 225_000, hints: 1 });
+    expect(readPastedShare(`${challengeText('3:45', 1)} ${one}...`).challenge).toEqual({ ms: 225_000, hints: 1 });
+  });
+
+  it('reports a link broken across lines as damaged', () => {
+    for (const at of [url.indexOf('board=') + 30, url.length - 3]) {
+      expect(readPastedShare(`${url.slice(0, at)}\n${url.slice(at)}`)).toEqual({ error: 'board' });
+    }
+  });
+
+  it('checks the link against the time and hints in the wording', () => {
+    expect(readPastedShare(`${challengeText('3:50')} ${url}`)).toEqual({ error: 'board' });
+    expect(readPastedShare(`${challengeText('3:45', 1)} ${url}`)).toEqual({ error: 'board' });
+    const thirteen = buildShareUrl(BASE, { puzzle, difficulty: 'medium', ms: 225_000, hints: 13 });
+    // A hint count cut from 13 to 1 shows only against the wording.
+    expect(readPastedShare(`${challengeText('3:45', 13)} ${thirteen.slice(0, -1)}`)).toEqual({ error: 'board' });
+    expect(readPastedShare(`${challengeText('3:45', 13)} ${thirteen}`).challenge).toEqual({ ms: 225_000, hints: 13 });
+  });
+
+  it('reads only the last link of ours, since the newest message comes last', () => {
+    expect(readPastedShare(`${older}\n${url}`).puzzle).toEqual(puzzle);
+    expect(readPastedShare(`${challengeText('3:45')} ${url}\nAnd this one: ${older}`).puzzle).toEqual(other);
+    // A damaged newest link never opens an older one instead.
+    expect(readPastedShare(`${older}\nThanks!\n${url.slice(0, -5)}…`)).toEqual({ error: 'board' });
+    expect(readPastedShare(`${older}\n${BASE}#v=1&level=medi…`)).toEqual({ error: 'board' });
+    expect(readPastedShare(`${older}\n${BASE}#v=1&lev…`)).toEqual({ error: 'board' });
+    // Other sites' links after ours are not ours.
+    for (const later of [
+      'https://boards.example/b/x#board=xyz',
+      'https://other.example/#v=2&page=1&board=5',
+      'https://other.example/#v=1&level=info',
+      'https://other.example/#v=2&board=1234',
+    ]) {
+      expect(readPastedShare(`${url}\nsee ${later}`).puzzle, later).toEqual(puzzle);
+    }
+  });
+
+  it('says a link came from a newer version of the game', () => {
+    expect(readPastedShare(url.replace('#v=1&', '#v=2&'))).toEqual({ error: 'version' });
+    expect(readPastedShare(`${older}\n${BASE}#v=2&level=medium&board=AbC123&time=225&hints=0`)).toEqual({
+      error: 'version',
+    });
+  });
+
+  it('solves only the last board in a paste', () => {
+    // Fewer clues, no conflicts: it passes the quick checks but has more than
+    // one solution, so it is damaged even with a good link before it.
+    const loose = [...puzzle];
+    for (let i = 0, removed = 0; removed < 12; i++) if (loose[i]) (loose[i] = 0), removed++;
+    const looseUrl = url.replace(/board=[0-9]+/, `board=${loose.join('')}`);
+    expect(readPastedShare(`${url}\n${looseUrl}`)).toEqual({ error: 'board' });
+  });
+
+  it('asks for just the link when a long paste holds one of ours', () => {
+    expect(readPastedShare(`${'x'.repeat(2500)} ${url}`).puzzle).toEqual(puzzle);
+    expect(readPastedShare(`${'notes '.repeat(800)}\n${payload}`)).toEqual({ error: 'paste-too-long' });
+    expect(readPastedShare(`${'notes '.repeat(800)} ${url.replaceAll('&', '&amp;')}`)).toEqual({ error: 'paste-too-long' });
+    expect(readPastedShare(`${'notes '.repeat(800)} https://docs.example/#v=2&page=3`)).toBeNull();
+    expect(readPastedShare(`${'notes '.repeat(800)} https://trello.com/b/x#v=1&board=abc`)).toBeNull();
+    expect(readPastedShare('x '.repeat(3000))).toBeNull();
+  });
+
+  it('caps the wording\'s hint count the way the link does', () => {
+    const many = buildShareUrl(BASE, { puzzle, difficulty: 'medium', ms: 225_000, hints: 90 });
+    expect(readPastedShare(`${challengeText('3:45', 90)} ${many}`).challenge).toEqual({ ms: 225_000, hints: 81 });
   });
 });
 
