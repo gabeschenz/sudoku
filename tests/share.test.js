@@ -284,6 +284,22 @@ describe('pasted challenges', () => {
     expect(readPastedShare(`${challengeText('3:50')} ${url}`)).toEqual({ error: 'board' });
   });
 
+  it('checks the wording only against the link right after it', () => {
+    const other = generate('easy', mulberry32(5)).puzzle;
+    const newer = buildShareUrl(BASE, { puzzle: other, difficulty: 'easy', ms: 180_000, hints: 0 });
+    const text = `${challengeText('3:45')} ${url}\nAnd this one is even harder: ${newer}`;
+    expect(readPastedShare(text).puzzle).toEqual(other);
+  });
+
+  it('treats "..." after a link like "…"', () => {
+    const sent = buildShareUrl(BASE, { puzzle, difficulty: 'medium', ms: 225_000, hints: 13 });
+    expect(readPastedShare(`${sent.slice(0, -1)}...`)).toEqual({ error: 'board' });
+  });
+
+  it('leaves alone another site\'s "#v=1&board=" link', () => {
+    expect(readPastedShare('https://chess.example/#v=1&board=rnbqkbnr')).toBeNull();
+  });
+
   it('calls a link of ours with no version damaged', () => {
     expect(readPastedShare(`${challengeText('3:45')} ${url.replace('v=1&', '')}`)).toEqual({ error: 'board' });
   });

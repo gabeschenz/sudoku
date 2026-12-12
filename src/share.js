@@ -159,10 +159,10 @@ function looksRight(link) {
  * digits run on after it, a time that was cut off or changed, or our
  * challenge wording ("I finished this board in 3:45") with no time at all.
  */
-function cutOrChanged(link, rest, text) {
+function cutOrChanged(link, rest, wording) {
   if (/^[0-9]/.test(rest)) return true;
   if (link.includes('&time=')) return false;
-  return rest.startsWith('&time=') || (rest !== '' && '&time='.startsWith(rest)) || text.includes(OUR_WORDING);
+  return rest.startsWith('&time=') || (rest !== '' && '&time='.startsWith(rest)) || Boolean(wording);
 }
 
 /**
@@ -173,27 +173,35 @@ function cutOrChanged(link, rest, text) {
  */
 function endCut(link, after) {
   const hints = /&hints=([0-9]+)$/.exec(link)?.[1];
-  if (!hints) return /^\s*…/.test(after) && !link.includes('&time=');
+  if (!hints) return /^\s*(?:…|\.{2,})/.test(after) && !link.includes('&time=');
   if (hints.length > 1 || hints === '0') return false;
-  if (/^\s*…/.test(after)) return true;
+  if (/^\s*(?:…|\.{2,})/.test(after)) return true;
   // A line holding only a digit, which could be the rest of the count.
   const next = /^[ \t]*\r?\n[ \t>]*([0-9])[ \t]*(?:\r?\n|$)/.exec(after)?.[1];
   return next !== undefined && Number(hints + next) <= MAX_HINTS;
 }
 
 /**
- * Whether the challenge wording just before a link, if there is any, states
- * the same time and hint count as the link. They are written together, so a
+ * Whether the challenge wording right before a link (see wordingBefore), if
+ * there is any, states the same time and hint count as the link. They are written together, so a
  * difference means the link lost or gained digits on the way.
  */
-function wordingAgrees(link, before) {
-  const wording = [...before.matchAll(WORDING)].at(-1);
+function wordingAgrees(link, wording) {
   if (!wording) return true;
   const params = new URLSearchParams(link);
   if (!params.has('time')) return false;
   const seconds = wording[1].split(':').reduce((total, part) => total * 60 + Number(part), 0);
   const hints = Number(wording[2] ?? 0);
   return Math.abs(seconds - Number(params.get('time'))) <= 1 && hints === Number(params.get('hints'));
+}
+
+/**
+ * Whether a link that does not read cleanly is still one of ours: it has our
+ * level or an 81-digit board, or comes with our wording. Other sites use
+ * "board=" in their links too.
+ */
+function isOurs(payload, text) {
+  return /(?:^|&)(?:level=|board=[0-9]{81}(?:&|$))/.test(payload) || text.includes(OUR_WORDING);
 }
 
 /** Whether the text holds one of our links cut off before its board. */
@@ -218,7 +226,10 @@ const BARE = new RegExp(`^(?:${PAYLOAD}&)?board=${PAYLOAD}$`);
 // time to beat. Pasted links are read only in this form.
 const WHOLE_LINK = /^v=1&level=[a-z]+&board=[0-9]{81}(?:&time=[1-9][0-9]{0,5}&hints=(?:0|[1-9][0-9]?)(?![0-9]))?/;
 // The challenge wording, with the time and hint count it states.
-const WORDING = /I finished this board in ([0-9]{1,2}(?::[0-9]{2}){1,2})(?: with ([0-9]{1,2}) hints?)?\. How fast can you finish it\?/g;
+const WORDING = /I finished this board in ([0-9]{1,2}(?::[0-9]{2}){1,2})(?: with ([0-9]{1,2}) hints?)?\. How fast can you finish it\?/;
+// The wording when it ends right before a link: only spaces and the link's
+// own address between them, as challengeText and the share sheet write it.
+const WORDING_BEFORE_LINK = new RegExp(`${WORDING.source}\\s+\\S*$`);
 // Our challenge wording. A link cut off before it shows its level is only
 // taken for ours when this is there too.
 const OUR_WORDING = 'How fast can you finish it?';
@@ -347,7 +358,7 @@ export function readPastedShare(text) {
   const raw = String(text ?? '').trim();
   if (!raw) return null;
   if (raw.length > MAX_PASTE_LENGTH) {
-    return /(?:#|%23)v(?:=|%3D)1(?:&|%26)/i.test(raw) ? { error: 'paste-too-long' } : null;
+    return /(?:#|%23)v(?:=|%3D)[0-9]+(?:&|%26)/i.test(raw) ? { error: 'paste-too-long' } : null;
   }
   const texts = readings(raw);
   const solved = new Set();
@@ -371,10 +382,7 @@ export function readPastedShare(text) {
       // Other sites use "board=" too; ours always say which version they are.
       const version = /(?:^|&)v=([^&]*)/.exec(payload)?.[1];
       if (version !== VERSION) {
-        // Ours if it has our level or an 81-digit board, or comes with our wording.
-        const ours =
-          /(?:^|&)(?:level=|board=[0-9]{81}(?:&|$))/.test(payload) || pasted.includes(OUR_WORDING);
-        if (ours) problem ??= { error: isNewerVersion(version) ? 'version' : 'board' };
+        if (isOurs(payload, pasted)) problem ??= { error: isNewerVersion(version) ? 'version' : 'board' };
         continue;
       }
       // The link as buildShareUrl wrote it. Letters run onto its end (a lost
@@ -382,15 +390,17 @@ export function readPastedShare(text) {
       // time to beat is never read as a shorter one.
       const link = WHOLE_LINK.exec(payload)?.[0];
       const rest = payload.slice(link?.length ?? 0);
+      // The wording of the same message, when it sits right before the link.
       const before = pasted.slice(0, pasted.length - after.length - payload.length);
+      const wording = WORDING_BEFORE_LINK.exec(before.slice(-200));
       if (
         !link ||
-        cutOrChanged(link, rest, pasted) ||
+        cutOrChanged(link, rest, wording) ||
         (!rest && endCut(link, after)) ||
-        !wordingAgrees(link, before) ||
+        !wordingAgrees(link, wording) ||
         !looksRight(link)
       ) {
-        problem ??= { error: 'board' };
+        if (link || isOurs(payload, pasted)) problem ??= { error: 'board' };
         continue;
       }
       if (solved.has(link)) continue;
