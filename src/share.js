@@ -142,14 +142,23 @@ const MAX_PASTE_LENGTH = 4_000;
 // use letters, digits, "=" and "&" there, which leaves out quotes, brackets
 // and full stops that a message app may put around or after the link.
 const PASTED_LINK = /(?:#|^[ \t>]*)(v=[A-Za-z0-9=&]*)/gm;
-// Which of those are ours: other sites use "#v=" too.
-const OURS = /^v=[0-9]+&level=[a-z]|&board=[0-9]/;
 // A challenge link as buildShareUrl writes it, with its time to beat.
 const WHOLE_LINK = /^v=1&level=[a-z]+&board=[0-9]{81}&time=[1-9][0-9]{0,5}&hints=(?:0|[1-9][0-9]?)/;
 // The challenge wording when it ends right before a link, with the time and
 // hint count it states.
 const WORDING_BEFORE_LINK =
   /I finished this board in ([0-9]{1,2}(?::[0-9]{2}){1,2})(?: with ([0-9]{1,2}) hints?)?\. How fast can you finish it\?\s+\S*$/;
+
+/**
+ * Whether a link found in pasted text is ours: other sites use "#v=" too.
+ * Ours go on with "&level=" and a letter, or "&board=" and a digit, or are
+ * cut off partway through "&level=". (One cut off before its "&" cannot be
+ * told apart from another site's, so it is not counted.)
+ */
+function isOurs(payload) {
+  const rest = payload.replace(/^v=[0-9]+/, '');
+  return /^&(?:level=[a-z]|board=[0-9])/.test(rest) || (rest !== '' && '&level='.startsWith(rest));
+}
 
 /** Whether a link's version names a later version of the game than this one. */
 function isNewerVersion(version) {
@@ -203,7 +212,7 @@ export function readPastedShare(text) {
       }
     });
 
-  const found = [...pasted.matchAll(PASTED_LINK)].filter((match) => OURS.test(match[1])).at(-1);
+  const found = [...pasted.matchAll(PASTED_LINK)].filter((match) => isOurs(match[1])).at(-1);
   if (!found) return null;
   const payload = found[1];
   const start = found.index + found[0].length - payload.length;
@@ -215,13 +224,15 @@ export function readPastedShare(text) {
   // What follows the link: only another link's own parts may run on from it
   // (a mail scanner's "&data=..."), not digits or letters it lost a break to.
   const rest = payload.slice(link?.length ?? 0);
-  // A message preview ends a cut-off link with "…".
-  const after = pasted.slice(start + payload.length);
+  // A message preview ends a cut-off link with "…". The link alone shows
+  // such a cut everywhere but in a one-digit hint count, which could be the
+  // start of a two-digit one (the game never writes "05").
+  const mayBeCut = /&hints=[1-9]$/.test(payload) && /^[ \t]*(?:…|\.{2})/.test(pasted.slice(start + payload.length));
   const wording = WORDING_BEFORE_LINK.exec(pasted.slice(Math.max(0, start - 200), start));
   if (
     !link ||
     (rest && !rest.startsWith('&')) ||
-    /^[ \t]*(?:…|\.{2})/.test(after) ||
+    mayBeCut ||
     !wordingAgrees(link, wording)
   ) {
     return { error: 'board' };

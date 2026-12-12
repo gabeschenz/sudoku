@@ -184,7 +184,7 @@ describe('pasted challenges', () => {
 
   it('reports a cut-off or changed link as damaged rather than guessing', () => {
     const sent = buildShareUrl(BASE, { puzzle, difficulty: 'medium', ms: 225_000, hints: 13 });
-    const start = sent.indexOf('&level=') + 8;
+    const start = sent.indexOf('#v=1&') + 5;
     // Cut anywhere, as a message preview does, with or without "…".
     for (let cut = start; cut < sent.length; cut++) {
       for (const end of ['', '…', '...']) {
@@ -197,6 +197,13 @@ describe('pasted challenges', () => {
     expect(readPastedShare(`${url}Beat that!`)).toEqual({ error: 'board' });
     // A link with no time to beat: the game always sends one.
     expect(readPastedShare(buildShareUrl(BASE, { puzzle, difficulty: 'medium' }))).toEqual({ error: 'board' });
+  });
+
+  it('reads a whole link followed by "..." when its hint count cannot have been cut', () => {
+    expect(readPastedShare(`Beat this ${url}... good luck`).puzzle).toEqual(puzzle);
+    const twelve = buildShareUrl(BASE, { puzzle, difficulty: 'medium', ms: 225_000, hints: 12 });
+    expect(readPastedShare(`${twelve}… good luck`).challenge).toEqual({ ms: 225_000, hints: 12 });
+    expect(readPastedShare(`${twelve.slice(0, -1)}… good luck`)).toEqual({ error: 'board' });
   });
 
   it('reports a link broken across lines as damaged', () => {
@@ -220,8 +227,11 @@ describe('pasted challenges', () => {
     // A damaged newest link never opens an older one instead.
     expect(readPastedShare(`${older}\nThanks!\n${url.slice(0, -5)}…`)).toEqual({ error: 'board' });
     expect(readPastedShare(`${older}\n${BASE}#v=1&level=medi…`)).toEqual({ error: 'board' });
+    expect(readPastedShare(`${older}\n${BASE}#v=1&lev…`)).toEqual({ error: 'board' });
     // Other sites' links after ours are not ours.
-    expect(readPastedShare(`${url}\nsee https://boards.example/b/x#board=xyz`).puzzle).toEqual(puzzle);
+    for (const later of ['https://boards.example/b/x#board=xyz', 'https://other.example/#v=2&page=1&board=5']) {
+      expect(readPastedShare(`${url}\nsee ${later}`).puzzle, later).toEqual(puzzle);
+    }
   });
 
   it('says a link came from a newer version of the game', () => {
