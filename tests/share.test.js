@@ -162,10 +162,9 @@ describe('pasted challenges', () => {
     expect(readPastedShare(url.replace('time=225', 'time=abc'))).toEqual({ error: 'time' });
   });
 
-  it('finds the board in a long message, and ignores text too long to be one', () => {
+  it('finds the board in a long message', () => {
     expect(readPastedShare(`${'x'.repeat(2500)} ${url}`).puzzle).toEqual(puzzle);
     expect(readPastedShare('x'.repeat(3000))).toBeNull();
-    expect(readPastedShare(`${'x'.repeat(25_000)} ${url}`)).toBeNull();
   });
 
   it('finds the board when the link is wrapped in quotes or brackets', () => {
@@ -234,7 +233,7 @@ describe('pasted challenges', () => {
   });
 
   it('reads a link wrapped onto many lines', () => {
-    const lines = url.match(/.{1,40}/g).join('\n');
+    const lines = url.match(/.{1,30}/g).join('\n');
     expect(lines.split('\n').length).toBeGreaterThan(3);
     expect(readPastedShare(lines).puzzle).toEqual(puzzle);
   });
@@ -249,8 +248,22 @@ describe('pasted challenges', () => {
 
   it('keeps the line after a broken link apart from it', () => {
     const cut = url.indexOf('board=') + 40;
-    const text = `${url.slice(0, cut)}\n${url.slice(cut)}\nSent from my phone`;
+    for (const after of ['Sent from my phone', '612-555-0100', '2 more boards tomorrow']) {
+      const shared = readPastedShare(`${url.slice(0, cut)}\n${url.slice(cut)}\n${after}`);
+      expect(shared.puzzle).toEqual(puzzle);
+      expect(shared.challenge).toEqual({ ms: 225_000, hints: 0 });
+    }
+  });
+
+  it('finds a good link after several cut-off ones', () => {
+    const cutOff = (n) => url.slice(0, url.indexOf('board=') + 10 + n);
+    const text = [cutOff(1), cutOff(2), cutOff(3), `${url.slice(0, 120)}\n${url.slice(120)}`].join('\n\n');
     expect(readPastedShare(text).puzzle).toEqual(puzzle);
+  });
+
+  it('asks for just the link when the paste is very long', () => {
+    expect(readPastedShare(`${'x '.repeat(3000)} ${url}`)).toEqual({ error: 'too-long' });
+    expect(readPastedShare('x '.repeat(3000))).toBeNull();
   });
 
   it('plays the last of two good links', () => {

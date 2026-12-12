@@ -313,7 +313,11 @@ for (const difficulty of DIFFICULTIES) {
   $('levels').append(button);
 }
 
+// The last reason given for opening the New game dialog, so it can be shown
+// again when the dialog comes back after the paste box is cancelled.
+let newDialogNote = '';
 function openNewDialog(note = '') {
+  newDialogNote = note;
   $('new-intro').textContent = note ? `${note} Choose a difficulty.` : 'Choose a difficulty.';
   const inProgress = game.loaded && !game.completed;
   $('restart').hidden = !inProgress || !game.canUndo;
@@ -448,7 +452,12 @@ const DAMAGED_LINK = 'That shared board link is damaged or incomplete, so it cou
 const NEWER_LINK =
   'That board was shared from a newer version of the game. Close and reopen the game to update it, then try again.';
 /** What to tell the player about a shared board that could not be opened. */
-const shareProblem = (shared) => (shared.error === 'version' ? NEWER_LINK : DAMAGED_LINK);
+const TOO_LONG = 'That is a lot of text. Copy just the link your friend sent, then paste it again.';
+function shareProblem(shared) {
+  if (shared.error === 'version') return NEWER_LINK;
+  if (shared.error === 'too-long') return TOO_LONG;
+  return DAMAGED_LINK;
+}
 
 /**
  * Plays a checked shared board, whether it came from a link or was pasted.
@@ -546,6 +555,7 @@ function showPasteFound() {
 
 /** Plays the board in the box if there is one; otherwise says what is wrong. */
 function playPasted() {
+  clearTimeout(pasteTyping);
   const shared = showPasteFound();
   if (shared && !shared.error) {
     pasteDialog.close();
@@ -577,7 +587,7 @@ function openPaste() {
     (text) => {
       if (request !== pasteRequest || !pasteDialog.open || $('paste-text').value) return;
       const shared = readPastedShare(text);
-      if (!shared) return;
+      if (!shared || shared.error === 'too-long') return;
       $('paste-text').value = text.trim();
       lastPaste = { text: $('paste-text').value, shared };
       if (shared.error) showPasteError(shareProblem(shared));
@@ -587,9 +597,13 @@ function openPaste() {
   );
 }
 
+// Checking can take a moment, so typing waits for a pause before it runs.
+let pasteTyping = null;
 $('paste-text').addEventListener('input', () => {
   showPasteError('');
-  showPasteFound();
+  $('paste-found').hidden = true;
+  clearTimeout(pasteTyping);
+  pasteTyping = setTimeout(showPasteFound, 300);
 });
 $('menu-paste').addEventListener('click', openPaste);
 $('new-paste').addEventListener('click', openPaste);
@@ -598,7 +612,7 @@ $('paste-cancel').addEventListener('click', () => pasteDialog.close());
 // With no puzzle to go back to, the player still has to pick one.
 pasteDialog.addEventListener('close', () => {
   pasteRequest++;
-  if (!game.loaded && !sharedDialog.open && !newDialog.open) openNewDialog();
+  if (!game.loaded && !sharedDialog.open && !newDialog.open) openNewDialog(newDialogNote);
 });
 
 // --- menu, install, play history ----------------------------------------------

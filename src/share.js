@@ -137,8 +137,8 @@ export function compareTimes(yourMs, theirMs) {
 // say). A real challenge message is a few hundred characters.
 const MAX_PASTE_LENGTH = 4_000;
 // Checking a board means solving it, which can take seconds for a board made
-// to be slow, so only this many of the links in one paste are checked.
-const MAX_CHECKED = 3;
+// to be slow, so only this many well-formed boards in one paste are solved.
+const MAX_SOLVED = 3;
 // Our links only use letters, digits, "=" and "&" after the "#". Matching just
 // those leaves out quotes, brackets and full stops that a message app may put
 // around or after the link.
@@ -155,6 +155,29 @@ const OUR_WORDING = 'How fast can you finish it?';
 /** Whether a link's version names a later version of the game than this one. */
 function isNewerVersion(version) {
   return /^[0-9]{1,6}$/.test(version ?? '') && Number(version) > Number(VERSION);
+}
+
+/**
+ * Joins the lines of a link that a mail program broke across lines. A line is
+ * joined to the one before only where the link plainly carries on: the board
+ * still short of its 81 digits, a break just after "&" or "=", or a line that
+ * starts with "&". A line such as "Sent from my phone" or a phone number
+ * after the link stays apart, so it can never change the link's values.
+ */
+function joinWrapped(text) {
+  const [first, ...rest] = text.split(/\r?\n/);
+  let out = first;
+  for (const line of rest) {
+    const end = out.replace(/[ \t]+$/, '');
+    const next = line.replace(/^[ \t>]+/, '');
+    const board = /board=([0-9]*)$/.exec(end);
+    const carriesOn =
+      (board && board[1].length < 81 && /^[0-9]/.test(next)) ||
+      (/[&=]$/.test(end) && /^[A-Za-z0-9]/.test(next)) ||
+      (/[A-Za-z0-9=]$/.test(end) && next.startsWith('&'));
+    out = carriesOn ? end + next : `${out}\n${line}`;
+  }
+  return out;
 }
 
 /**
@@ -177,20 +200,7 @@ function readings(raw) {
   // A line is joined to the one before only when it carries on the link
   // (more digits of the board, or more "name=value" parts), so a line such
   // as "Sent from my phone" right after the link stays apart.
-  const joinOnce = (text) =>
-    text.replace(/([A-Za-z0-9=&])[ \t]*\r?\n[ \t>]*([A-Za-z0-9=&]+)/g, (line, end, next) =>
-      /^[0-9]+$|=/.test(next) ? end + next : line,
-    );
-  // Each pass joins every other break of a link wrapped onto many lines.
-  const joined = (text) => {
-    for (let pass = 0; pass < 20; pass++) {
-      const next = joinOnce(text);
-      if (next === text) break;
-      text = next;
-    }
-    return text;
-  };
-  return [...new Set([raw, unescaped, joined(raw), joined(unescaped)])];
+  return [...new Set([raw, unescaped, joinWrapped(raw), joinWrapped(unescaped)])];
 }
 
 /**
@@ -207,9 +217,10 @@ function readings(raw) {
  */
 export function readPastedShare(text) {
   const raw = String(text ?? '').trim();
-  if (!raw || raw.length > MAX_PASTE_LENGTH) return null;
+  if (!raw) return null;
+  if (raw.length > MAX_PASTE_LENGTH) return raw.includes('#v=1&') ? { error: 'too-long' } : null;
   const texts = readings(raw);
-  const checked = new Set();
+  const solved = new Set();
   let problem = null;
   for (const pasted of texts) {
     const payloads = [...pasted.matchAll(IN_LINK)].map((match) => match[1]);
@@ -222,9 +233,14 @@ export function readPastedShare(text) {
         if (/(?:^|&)level=/.test(payload)) problem ??= { error: isNewerVersion(version) ? 'version' : 'board' };
         continue;
       }
-      if (checked.has(payload)) continue;
-      if (checked.size >= MAX_CHECKED) break;
-      checked.add(payload);
+      // A board that is not 81 digits fails at once; only whole ones are solved.
+      if (!/(?:^|&)board=[0-9]{81}(?:&|$)/.test(payload)) {
+        problem ??= { error: 'board' };
+        continue;
+      }
+      if (solved.has(payload)) continue;
+      if (solved.size >= MAX_SOLVED) break;
+      solved.add(payload);
       const shared = readShare(payload);
       if (!shared) continue;
       if (!shared.error) return shared;
