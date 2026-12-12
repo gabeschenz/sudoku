@@ -196,8 +196,36 @@ describe('pasted challenges', () => {
     }
   });
 
-  it('ignores links that name a version we do not know', () => {
+  it('ignores other sites that use "board=" in their links', () => {
     expect(readPastedShare(`https://other.example/#v=3&board=abc`)).toBeNull();
+  });
+
+  it('says a link came from a newer version of the game', () => {
+    expect(readPastedShare(url.replace('#v=1&', '#v=2&'))).toEqual({ error: 'version' });
+  });
+
+  it('reads a link next to a stray "%" or with "&amp;" for "&"', () => {
+    const wrapped = `https://safelinks.example/?url=${encodeURIComponent(url)}`;
+    for (const text of [`I'm 100% sure you can't beat this ${wrapped}`, url.replaceAll('&', '&amp;')]) {
+      expect(readPastedShare(text).puzzle).toEqual(puzzle);
+    }
+  });
+
+  it('reads a link that a mail program broke across lines', () => {
+    const cut = url.indexOf('board=') + 40;
+    for (const text of [`${url.slice(0, cut)}\n${url.slice(cut)}`, `> ${url.slice(0, cut)}\r\n> ${url.slice(cut)}`]) {
+      expect(readPastedShare(text).puzzle).toEqual(puzzle);
+    }
+  });
+
+  it('prefers a good copy of the link over a damaged one before it', () => {
+    const damaged = url.slice(0, url.indexOf('board=') + 20);
+    expect(readPastedShare(`old: ${damaged} new: ${url}`).puzzle).toEqual(puzzle);
+  });
+
+  it('calls a link cut off before its level damaged', () => {
+    expect(readPastedShare(`${BASE}#v=1&le`)).toEqual({ error: 'board' });
+    expect(readPastedShare('v=1&level=med')).toEqual({ error: 'board' });
   });
 
   it('skips an unrelated "#board=" link to find ours later in the text', () => {

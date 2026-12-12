@@ -138,23 +138,32 @@ export function compareTimes(yourMs, theirMs) {
 const MAX_PASTE_LENGTH = 20_000;
 // Our links only use letters, digits, "=" and "&" after the "#". Matching just
 // those leaves out quotes, brackets and full stops that a message app may put
-// around or after the link. Links an app re-encoded (%26 for "&", or a whole
-// link wrapped inside another) are decoded first; see readPastedShare.
+// around or after the link.
 const PAYLOAD = '[A-Za-z0-9=&]*';
 const IN_LINK = new RegExp(`#(${PAYLOAD}\\bboard=${PAYLOAD})`, 'g');
 const BARE = new RegExp(`^${PAYLOAD}\\bboard=${PAYLOAD}$`);
-// Only text that names our version is treated as a share; other sites use
-// "board=" too.
-const CUT_SHORT = /#v=1&level=/;
-const isOurs = (payload) => /(^|&)v=1(&|$)/.test(payload);
+// One of our links cut off before its board.
+const CUT_SHORT = /#v=1(?![0-9])|^v=1&level=/;
 
-/** The text with %-escapes undone, or the text as it was when they are broken. */
-function decoded(text) {
-  try {
-    return decodeURIComponent(text);
-  } catch {
-    return text;
-  }
+/**
+ * The ways a pasted link may have been changed on its way here, starting with
+ * the text as it is: "&amp;" for "&" (copied out of a mail's HTML), %-escapes
+ * (a link re-encoded or wrapped inside another), and a long link a mail
+ * program broke across lines.
+ */
+function readings(raw) {
+  const unescaped = raw
+    .replace(/&amp;/gi, '&')
+    // Each run of escapes on its own, so a stray "100%" elsewhere does no harm.
+    .replace(/(?:%[0-9A-Fa-f]{2})+/g, (run) => {
+      try {
+        return decodeURIComponent(run);
+      } catch {
+        return run;
+      }
+    });
+  const joined = (text) => text.replace(/([A-Za-z0-9=&])[ \t]*\r?\n[ \t>]*(?=[A-Za-z0-9=&])/g, '$1');
+  return [...new Set([raw, unescaped, joined(raw), joined(unescaped)])];
 }
 
 /**
@@ -163,21 +172,32 @@ function decoded(text) {
  * copy installed on an iPhone home screen, which never opens links itself.
  *
  * Returns the same as readShare: null when the text holds no shared board,
- * { error } when it holds a damaged one, and otherwise the board.
+ * { error } when it holds only a damaged one (or one from a newer version of
+ * the game), and otherwise the board. A good copy of a link wins over a
+ * damaged one earlier in the same text.
  */
 export function readPastedShare(text) {
   const raw = String(text ?? '').trim();
   if (!raw || raw.length > MAX_PASTE_LENGTH) return null;
-  // Most links arrive as sent; a re-encoded one is read once decoded.
-  for (const pasted of new Set([raw, decoded(raw)])) {
-    // The link's "#..." part, wherever it sits in the message.
-    for (const [, payload] of pasted.matchAll(IN_LINK)) {
-      if (isOurs(payload)) return readShare(payload);
+  const texts = readings(raw);
+  let problem = null;
+  for (const pasted of texts) {
+    const payloads = [...pasted.matchAll(IN_LINK)].map((match) => match[1]);
+    if (BARE.test(pasted)) payloads.push(pasted);
+    for (const payload of payloads) {
+      // Other sites use "board=" too; ours always say which version they are.
+      const version = /(?:^|&)v=([^&]*)/.exec(payload)?.[1];
+      if (version === undefined) continue;
+      if (version !== VERSION) {
+        if (/(?:^|&)level=/.test(payload)) problem ??= { error: 'version' };
+        continue;
+      }
+      const shared = readShare(payload);
+      if (!shared.error) return shared;
+      problem ??= shared;
     }
-    // The bare "v=1&level=...&board=..." part on its own.
-    if (BARE.test(pasted) && isOurs(pasted)) return readShare(pasted);
   }
-  // One of our links cut short before its board.
-  if (CUT_SHORT.test(raw) || CUT_SHORT.test(decoded(raw))) return { error: 'board' };
+  if (problem) return problem;
+  if (texts.some((pasted) => CUT_SHORT.test(pasted))) return { error: 'board' };
   return null;
 }

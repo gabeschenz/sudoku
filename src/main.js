@@ -326,7 +326,7 @@ function openNewDialog(note = '') {
 newDialog.addEventListener('cancel', (event) => {
   if (!game.loaded) event.preventDefault();
 });
-$('new').addEventListener('click', openNewDialog);
+$('new').addEventListener('click', () => openNewDialog());
 $('new-cancel').addEventListener('click', () => newDialog.close());
 $('restart').addEventListener('click', () => {
   newDialog.close();
@@ -373,7 +373,7 @@ function showChallengeResult() {
 }
 
 $('win-close').addEventListener('click', () => winDialog.close());
-$('win-new').addEventListener('click', openNewDialog);
+$('win-new').addEventListener('click', () => openNewDialog());
 
 // --- sharing a board ---------------------------------------------------------
 
@@ -445,6 +445,10 @@ function playShared(shared) {
 }
 
 const DAMAGED_LINK = 'That shared board link is damaged or incomplete, so it could not be opened.';
+const NEWER_LINK =
+  'That board was shared from a newer version of the game. Close and reopen the game to update it, then try again.';
+/** What to tell the player about a shared board that could not be opened. */
+const shareProblem = (shared) => (shared.error === 'version' ? NEWER_LINK : DAMAGED_LINK);
 
 /**
  * Plays a checked shared board, whether it came from a link or was pasted.
@@ -484,11 +488,11 @@ function openSharedLink() {
 
   if (shared.error) {
     if (game.loaded && !game.completed) {
-      ui.message = DAMAGED_LINK;
+      ui.message = shareProblem(shared);
       refresh();
       return false;
     }
-    openNewDialog(DAMAGED_LINK);
+    openNewDialog(shareProblem(shared));
     return true;
   }
   offerSharedBoard(shared);
@@ -547,7 +551,7 @@ function playPasted() {
     return;
   }
   if (!$('paste-text').value.trim()) showPasteError('Paste the message or link your friend sent into the box first.');
-  else showPasteError(shared ? DAMAGED_LINK : NO_LINK);
+  else showPasteError(shared ? shareProblem(shared) : NO_LINK);
 }
 
 // Each opening of the box gets a number, so a clipboard answer that arrives
@@ -570,10 +574,11 @@ function openPaste() {
   navigator.clipboard?.readText?.().then(
     (text) => {
       if (request !== pasteRequest || !pasteDialog.open || $('paste-text').value) return;
-      if (!readPastedShare(text)) return;
+      const shared = readPastedShare(text);
+      if (!shared) return;
       $('paste-text').value = text.trim();
-      const shared = readPasteBox();
-      if (shared.error) showPasteError(DAMAGED_LINK);
+      lastPaste = { text: $('paste-text').value, shared };
+      if (shared.error) showPasteError(shareProblem(shared));
       else showPasteFound();
     },
     () => {},
