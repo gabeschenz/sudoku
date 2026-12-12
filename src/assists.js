@@ -11,7 +11,7 @@ export const ASSISTS = [
   ['mistakes', 'Broken rules', 'Show digits that clash in red'],
   ['tidyNotes', 'Tidy notes', 'Remove a placed digit from the notes around it. Always on with auto-notes'],
   ['counts', 'Digits left', 'Show how many of each digit are left on the number pad'],
-  ['timer', 'Timer', 'Show the clock while you play'],
+  ['timer', 'Timer', 'Show the clock, and any time to beat'],
 ];
 
 export const DEFAULT_ASSISTS = Object.fromEntries(ASSISTS.map(([id]) => [id, true]));

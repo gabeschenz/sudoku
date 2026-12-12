@@ -126,7 +126,8 @@ function refresh() {
 
   $('difficulty').textContent = game.loaded ? LEVEL_INFO[game.difficulty].label : '';
   const target = game.loaded ? game.challenge : null;
-  $('target').hidden = !target;
+  // The time to beat goes with the on-screen timer.
+  $('target').hidden = !target || !assists.timer;
   $('target-time').textContent = target ? formatTime(target.ms) : '';
   $('target').setAttribute('aria-label', target ? `Time to beat: ${formatTime(target.ms)}` : '');
   $('timer').textContent = formatTime(game.elapsedMs);

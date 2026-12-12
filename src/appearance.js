@@ -152,7 +152,7 @@ export function resolveAppearance(settings, systemDark) {
   // keeping every digit and note readable, it takes a lighter step instead, and
   // only if neither fits does it stay the same as the highlight.
   const readableOn = (c) => isSafe(c) && contrast(entry, c) >= 3.5 && contrast(note, c) >= 3;
-  const distinct = (c) => contrast(c, line) >= 1.1;
+  const distinct = (c) => contrast(c, line) >= 1.1 && contrast(c, same) >= 1.1;
   const further = (c) => contrast(c, base.tile) > contrast(line, base.tile);
   const darker = [mix(line, same, 0.45), ...[0.15, 0.25, 0.35, 0.5].map((a) => mix(line, ink, a))];
   const lighter = [0.35, 0.5, 0.65, 0.8].map((a) => mix(line, base.tile, a));

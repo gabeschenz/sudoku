@@ -101,6 +101,7 @@ describe('appearance', () => {
     for (const { scheme, custom } of cases) {
       const { palette: p } = resolveAppearance({ ...DEFAULT_SETTINGS, scheme, custom }, false);
       expect(contrast(p.cross, p.line)).toBeGreaterThanOrEqual(1.1);
+      if (p.cross !== p.line) expect(contrast(p.cross, p.same)).toBeGreaterThanOrEqual(1.1);
       expect(contrast(p.ink, p.cross)).toBeGreaterThanOrEqual(4.5);
       expect(contrast(p.entry, p.cross)).toBeGreaterThanOrEqual(3.5);
       expect(contrast(p.note, p.cross)).toBeGreaterThanOrEqual(3);

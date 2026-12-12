@@ -38,12 +38,12 @@ viewed straight-on so the grid stays square.
   matching-digit highlights, red marking of digits that clash (with it off,
   the board gives no sign of clashes at all), automatic note tidying (always
   on while auto-notes is on), the digits-left counts on the number pad, and
-  the on-screen timer. All are on until you change them, and the choice is
-  remembered on the device. A hidden timer keeps running, so play history
-  and shared boards still get a time, and turning a helper off never changes
-  the hint count. While Helpers or Appearance is open, the clock stops and
-  entries wait, but you can still select cells (by tapping or with the arrow
-  keys) to see the highlighting.
+  the on-screen timer (and a friend's time to beat). All are on until you
+  change them, and the choice is remembered on the device. A hidden timer
+  keeps running, so play history and shared boards still get a time, and
+  turning a helper off never changes the hint count. While Helpers or
+  Appearance is open, the clock stops and entries wait, but you can still
+  select cells (by tapping or with the arrow keys) to see the highlighting.
 - **Appearance settings**: eight color schemes, custom colors, and six fonts.
   Digit colors are corrected automatically if a custom choice would make
   them unreadable.
