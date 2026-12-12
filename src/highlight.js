@@ -10,8 +10,9 @@ import { UNITS, boxOf, colOf, rowOf } from './sudoku.js';
  *   conflicts - Set of cells that break a rule
  *   hidden    - true while paused, when nothing may give away where digits are
  *   crosshair - false to leave out the selected row and column (a player setting).
- *               The selected copy then does not shade its own row and column
- *               either, so turning this off really removes the cross.
+ *               The ruled-out shading still covers that row and column when
+ *               the selected cell holds a digit, because the digit really is
+ *               ruled out there; only the darker cross goes away.
  *   ruledOut  - false to leave out the cells the digit is ruled out of (a player setting)
  *
  * Returns:
@@ -20,9 +21,9 @@ import { UNITS, boxOf, colOf, rowOf } from './sudoku.js';
  *   blocked - Set of cells the digit is ruled out of: the whole row and column
  *             of every correctly placed copy of it, plus the empty cells in
  *             that copy's box. The empty cells left out are the ones where the
- *             digit can still go. Empty once the digit is finished (nine copies
- *             in nine different rows, columns and boxes), so a finished digit
- *             does not tint the whole board.
+ *             digit can still go. Empty once the digit's copies reach every
+ *             row, column and box, so a finished digit does not tint the
+ *             whole board.
  */
 export function boardShading({ values, selected, conflicts, hidden = false, crosshair = true, ruledOut = true }) {
   const line = new Set();
@@ -40,26 +41,24 @@ export function boardShading({ values, selected, conflicts, hidden = false, cros
 
   // Entries that break a rule are left out: one of them is wrong, and shading
   // from the wrong one would mark cells closed that are really still open.
-  const copies = [];
-  for (let i = 0; i < 81; i++) {
-    if (values[i] === digit && !conflicts.has(i)) copies.push(i);
-  }
-  if (finished(copies)) return { digit, line, blocked };
+  const all = [];
+  for (let i = 0; i < 81; i++) if (values[i] === digit) all.push(i);
+  if (finished(all)) return { digit, line, blocked };
+  const copies = all.filter((i) => !conflicts.has(i));
 
   for (const i of copies) {
-    if (crosshair || i !== selected) {
-      for (const cell of UNITS[rowOf(i)]) blocked.add(cell);
-      for (const cell of UNITS[9 + colOf(i)]) blocked.add(cell);
-    }
+    for (const cell of UNITS[rowOf(i)]) blocked.add(cell);
+    for (const cell of UNITS[9 + colOf(i)]) blocked.add(cell);
     for (const cell of UNITS[18 + boxOf(i)]) if (!values[cell]) blocked.add(cell);
   }
   return { digit, line, blocked };
 }
 
-// Nine copies only finish a digit when they sit in nine different rows,
-// columns and boxes. With rule-breaking hidden, duplicates reach this check.
+// A digit is finished once its copies, counting any that clash, reach every
+// row, column and box: there is nowhere left for it, so there is nothing to
+// shade. An extra wrong copy then does not tint the whole board, and nine
+// copies with a duplicate among them do not count as finished.
 function finished(copies) {
-  if (copies.length !== 9) return false;
-  const distinct = (f) => new Set(copies.map(f)).size === 9;
-  return distinct(rowOf) && distinct(colOf) && distinct(boxOf);
+  const all = (f) => new Set(copies.map(f)).size === 9;
+  return all(rowOf) && all(colOf) && all(boxOf);
 }

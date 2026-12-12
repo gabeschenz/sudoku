@@ -18,12 +18,13 @@ viewed straight-on so the grid stays square.
   holding the same digit. When the selected cell holds a digit, the rows and
   columns of every copy of it are shaded, along with the empty cells in their
   boxes, so the cells where it can still go stand out; the selected row and
-  column are a shade darker (or, with some custom colors, lighter). Digits that break a rule turn red and are left
-  out of that shading.
+  column are a shade darker (or, with some custom colors, lighter). Digits
+  that break a rule turn red and are left out of that shading, unless Broken
+  rules is turned off in Helpers.
 - **Unlimited undo and redo**, kept even if you close the page.
-- **Pencil notes**, tidied up automatically as you place digits. An optional
-  auto-notes mode pencils every possible digit into every empty cell and
-  keeps the notes current.
+- **Pencil notes**, tidied up automatically as you place digits (this can be
+  turned off in Helpers). An optional auto-notes mode pencils every possible
+  digit into every empty cell and keeps the notes current.
 - **Tutorial** with ten illustrated lessons, from the rules to the X-Wing.
 - **Challenge a friend**: after you solve a board, send it with your time,
   for example "I finished this board in 3:45. How fast can you finish it?".
@@ -41,7 +42,8 @@ viewed straight-on so the grid stays square.
   remembered on the device. A hidden timer keeps running, so play history
   and shared boards still get a time, and turning a helper off never changes
   the hint count. While Helpers or Appearance is open, the clock stops and
-  entries wait, but you can still select cells to see the highlighting.
+  entries wait, but you can still select cells (by tapping or with the arrow
+  keys) to see the highlighting.
 - **Appearance settings**: eight color schemes, custom colors, and six fonts.
   Digit colors are corrected automatically if a custom choice would make
   them unreadable.

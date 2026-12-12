@@ -101,8 +101,10 @@ function refresh() {
     assists,
   });
 
+  const locked = !canPlay();
   const left = game.remainingCounts();
   for (let d = 1; d <= 9; d++) {
+    padButtons[d].disabled = locked;
     if (!assists.counts) {
       padButtons[d].classList.remove('done');
       padButtons[d].lastElementChild.textContent = '';
@@ -115,7 +117,6 @@ function refresh() {
   }
   $('pad').classList.toggle('notes', ui.notesMode);
 
-  const locked = !canPlay();
   $('undo').disabled = locked || !game.canUndo;
   $('redo').disabled = locked || !game.canRedo;
   $('erase').disabled = locked;
@@ -866,8 +867,11 @@ if (customParty) {
 const ARROWS = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] };
 
 window.addEventListener('keydown', (event) => {
-  if (document.querySelector('dialog[open]') || event.altKey) return;
+  if (document.querySelector('dialog[open]:not(.drawer)') || event.altKey) return;
   const key = event.key;
+  // With a settings drawer open, only the arrow keys reach the board, to move
+  // the selection, and not while typing in the drawer itself.
+  if (drawerOpen() && (!(key in ARROWS) || event.target.closest?.('dialog'))) return;
   const command = event.ctrlKey || event.metaKey;
 
   if (command) {

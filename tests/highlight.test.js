@@ -82,11 +82,19 @@ describe('board shading', () => {
     });
     expect(digit).toBe(7);
     expect(line.size).toBe(0);
-    expect(blocked.has(cell(4, 0))).toBe(true); // row of the other 7
-    expect(blocked.has(cell(1, 1))).toBe(true); // empty cell in the selected 7's box
-    // The selected 7 no longer shades its own row and column.
-    expect(blocked.has(cell(6, 0))).toBe(false);
-    expect(blocked.has(cell(0, 5))).toBe(false);
+    // The 7 is still ruled out of its own row and column, so those stay shaded.
+    expect(blocked.has(cell(6, 0))).toBe(true);
+    expect(blocked.has(cell(0, 5))).toBe(true);
+    expect(blocked.has(cell(4, 0))).toBe(true);
+  });
+
+  it('shades nothing when one extra wrong copy joins a finished digit', () => {
+    const solved = [
+      [0, 0], [1, 3], [2, 6], [3, 1], [4, 4], [5, 7], [6, 2], [7, 5], [8, 8],
+    ].map(([r, c]) => [r, c, 4]);
+    const values = board([...solved, [0, 8, 4]]);
+    const { blocked } = shade(values, cell(4, 4));
+    expect(blocked.size).toBe(0);
   });
 
   it('keeps shading when nine copies include a duplicate the player is not shown', () => {
