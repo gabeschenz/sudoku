@@ -165,7 +165,7 @@ describe('pasted challenges', () => {
   it('reports a damaged board rather than guessing', () => {
     const cut = url.slice(0, url.indexOf('board=') + 30);
     expect(readPastedShare(`${challengeText('3:45')} ${cut}`)).toEqual({ error: 'board' });
-    expect(readPastedShare(url.replace('time=225', 'time=abc'))).toEqual({ error: 'time' });
+    expect(readPastedShare(url.replace('time=225', 'time=abc'))).toEqual({ error: 'board' });
   });
 
   it('finds the board in a long message', () => {
@@ -237,12 +237,28 @@ describe('pasted challenges', () => {
     expect(readPastedShare('see https://other.example/#v=1')).toBeNull();
     expect(readPastedShare('(https://other.example/#v=1)')).toBeNull();
     expect(readPastedShare('x #v=1&e')).toBeNull();
+    expect(readPastedShare('https://other.example/#v=1&level=3')).toBeNull();
   });
 
   it('reads a link wrapped onto many lines', () => {
     const lines = url.match(/.{1,30}/g).join('\n');
     expect(lines.split('\n').length).toBeGreaterThan(3);
     expect(readPastedShare(lines).puzzle).toEqual(puzzle);
+  });
+
+  it('never reads a cut-off time to beat as a shorter one', () => {
+    const sent = buildShareUrl(BASE, { puzzle, difficulty: 'medium', ms: 225_000, hints: 13 });
+    const at = sent.indexOf('&time=');
+    for (let cut = at; cut < sent.length - 1; cut++) {
+      const preview = `${challengeText('3:45', 13)} ${sent.slice(0, cut)}…`;
+      expect(readPastedShare(preview), sent.slice(0, cut)).toEqual({ error: 'board' });
+      expect(readPastedShare(`${sent}\n\n${preview}`).challenge).toEqual({ ms: 225_000, hints: 13 });
+    }
+    expect(readPastedShare(`${sent.slice(0, at + 8)}\n9 more boards`)).toEqual({ error: 'board' });
+  });
+
+  it('leaves off letters run onto the end of a link', () => {
+    expect(readPastedShare(`${url}Beat that!`).challenge).toEqual({ ms: 225_000, hints: 0 });
   });
 
   it('solves only one board per paste', () => {

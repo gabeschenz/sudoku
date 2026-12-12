@@ -141,12 +141,41 @@ const MAX_PASTE_LENGTH = 4_000;
 // passes the quick checks.
 const MAX_SOLVED = 1;
 
-/** The quick checks on a board, before the slow one of solving it. */
-function boardLooksRight(payload) {
-  const digits = /(?:^|&)board=([0-9]{81})(?:&|$)/.exec(payload)?.[1];
-  if (!digits) return false;
-  const puzzle = [...digits].map(Number);
-  return puzzle.filter(Boolean).length >= MIN_CLUES && !findConflicts(puzzle).size;
+/**
+ * The quick checks on a whole link (see WHOLE_LINK), before the slow one of
+ * solving its board.
+ */
+function looksRight(link) {
+  const params = new URLSearchParams(link);
+  const puzzle = [...params.get('board')].map(Number);
+  if (puzzle.filter(Boolean).length < MIN_CLUES || findConflicts(puzzle).size) return false;
+  if (!params.has('time')) return true;
+  const seconds = Number(params.get('time'));
+  return seconds >= 1 && seconds <= MAX_SECONDS && Number(params.get('hints')) <= MAX_HINTS;
+}
+
+/**
+ * Whether a whole link found in pasted text lost or garbled its time to beat:
+ * digits run on after it, a time that was cut off or changed, or our
+ * challenge wording ("I finished this board in 3:45") with no time at all.
+ */
+function cutOrChanged(link, rest, text) {
+  if (/^[0-9]/.test(rest)) return true;
+  if (link.includes('&time=')) return false;
+  return rest.startsWith('&time=') || (rest !== '' && '&time='.startsWith(rest)) || text.includes(OUR_WORDING);
+}
+
+/** Whether the text holds one of our links cut off before its board. */
+function cutShort(text) {
+  for (const line of text.split('\n')) {
+    for (const [, run] of line.matchAll(/(?:#|^\s*)(v=1[A-Za-z0-9=&]*)/g)) {
+      if (linkProgress(run) !== 'partial') continue;
+      const level = /&level=([a-z]*)$/.exec(run)?.[1];
+      if (/&level=[a-z]+&/.test(run) || (level && DIFFICULTIES.some((name) => name.startsWith(level)))) return true;
+      if (text.includes(OUR_WORDING)) return true;
+    }
+  }
+  return false;
 }
 // Our links only use letters, digits, "=" and "&" after the "#". Matching just
 // those leaves out quotes, brackets and full stops that a message app may put
@@ -154,11 +183,11 @@ function boardLooksRight(payload) {
 const PAYLOAD = '[A-Za-z0-9=&]*';
 const IN_LINK = new RegExp(`#((?:${PAYLOAD}&)?board=${PAYLOAD})`, 'g');
 const BARE = new RegExp(`^(?:${PAYLOAD}&)?board=${PAYLOAD}$`);
-// One of our links cut off before its board, once it reached "&level=".
-const CUT_SHORT = /#v=1&level=|^v=1&level=/;
-// Cut off sooner ("#v=1&le" at the end of a message preview), it is only
-// taken for ours when our challenge wording is there too.
-const CUT_SOONER = /#v=1(?:&(?:l(?:e(?:v(?:e(?:l)?)?)?)?)?)?(?![A-Za-z0-9=&.])/;
+// A link written by buildShareUrl, as far as it is whole: with or without its
+// time to beat. Pasted links are read only in this form.
+const WHOLE_LINK = /^v=1&level=[a-z]+&board=[0-9]{81}(?:&time=[0-9]{1,6}&hints=[0-9]{1,2})?/;
+// Our challenge wording. A link cut off before it shows its level is only
+// taken for ours when this is there too.
 const OUR_WORDING = 'How fast can you finish it?';
 
 /** Whether a link's version names a later version of the game than this one. */
@@ -260,9 +289,10 @@ function readings(raw) {
  * Returns the same as readShare: null when the text holds no shared board,
  * { error } when it holds only a damaged one (or one from a newer version of
  * the game), and otherwise the board. A good copy of a link wins over a
- * damaged one. Links as pasted are tried before links that only show up once
- * the text is decoded or its lines joined, and of two links found the same
- * way the last wins, since a copied conversation has its newest message last.
+ * damaged one. Links in the text as pasted (with wrapped lines joined) are
+ * tried before links that only show up once it is decoded, and of two links
+ * found the same way the last wins, since a copied conversation has its
+ * newest message last.
  */
 export function readPastedShare(text) {
   const raw = String(text ?? '').trim();
@@ -293,21 +323,24 @@ export function readPastedShare(text) {
         if (ours) problem ??= { error: isNewerVersion(version) ? 'version' : 'board' };
         continue;
       }
-      if (!boardLooksRight(payload)) {
+      // The link as buildShareUrl wrote it. Letters run onto its end (a lost
+      // line break) are left off; a link cut off partway is damaged, so a cut
+      // time to beat is never read as a shorter one.
+      const link = WHOLE_LINK.exec(payload)?.[0];
+      if (!link || cutOrChanged(link, payload.slice(link.length), pasted) || !looksRight(link)) {
         problem ??= { error: 'board' };
         continue;
       }
-      if (solved.has(payload)) continue;
+      if (solved.has(link)) continue;
       if (solved.size >= MAX_SOLVED) break;
-      solved.add(payload);
-      const shared = readShare(payload);
+      solved.add(link);
+      const shared = readShare(link);
       if (!shared) continue;
       if (!shared.error) return shared;
       problem ??= shared;
     }
   }
   if (problem) return problem;
-  const cutShort = (pasted) => CUT_SHORT.test(pasted) || (pasted.includes(OUR_WORDING) && CUT_SOONER.test(pasted));
   if (texts.some(cutShort)) return { error: 'board' };
   return null;
 }

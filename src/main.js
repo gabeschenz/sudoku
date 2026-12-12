@@ -612,6 +612,7 @@ $('paste-cancel').addEventListener('click', () => pasteDialog.close());
 // With no puzzle to go back to, the player still has to pick one.
 pasteDialog.addEventListener('close', () => {
   pasteRequest++;
+  clearTimeout(pasteTyping);
   if (!game.loaded && !sharedDialog.open && !newDialog.open) openNewDialog(newDialogNote);
 });
 
