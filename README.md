@@ -18,9 +18,8 @@ viewed straight-on so the grid stays square.
   holding the same digit. When the selected cell holds a digit, the rows and
   columns of every copy of it are shaded, along with the empty cells in their
   boxes, so the cells where it can still go stand out; the selected row and
-  column are a shade darker (or, with some custom colors, lighter). Digits
-  that break a rule turn red and are left out of that shading, unless Broken
-  rules is turned off in Helpers.
+  column are a shade stronger. Digits that break a rule turn red and are left
+  out of that shading, unless Broken rules is turned off in Helpers.
 - **Unlimited undo and redo**, kept even if you close the page.
 - **Pencil notes**, tidied up automatically as you place digits (this can be
   turned off in Helpers). An optional auto-notes mode pencils every possible

@@ -148,17 +148,18 @@ export function resolveAppearance(settings, systemDark) {
   // the tile than the row and column highlight, which then marks where the
   // digit is ruled out. It comes from the matching-numbers colour, or failing
   // that a step toward the digit colour. It never changes the player's other
-  // colours, so when a custom highlight leaves no room for a darker step while
-  // keeping every digit and note readable, it takes a lighter step instead, and
-  // only if neither fits does it stay the same as the highlight.
+  // colours, so when a custom highlight leaves no room for a stronger step
+  // while keeping every digit and note readable, it takes a softer step (back
+  // toward the tile) instead, and only if neither fits does it stay the same as
+  // the highlight.
   const readableOn = (c) => isSafe(c) && contrast(entry, c) >= 3.5 && contrast(note, c) >= 3;
   const distinct = (c) => contrast(c, line) >= 1.1 && contrast(c, same) >= 1.1;
   const further = (c) => contrast(c, base.tile) > contrast(line, base.tile);
-  const darker = [mix(line, same, 0.45), ...[0.15, 0.25, 0.35, 0.5].map((a) => mix(line, ink, a))];
-  const lighter = [0.35, 0.5, 0.65, 0.8].map((a) => mix(line, base.tile, a));
+  const stronger = [mix(line, same, 0.45), ...[0.15, 0.25, 0.35, 0.5].map((a) => mix(line, ink, a))];
+  const softer = [0.35, 0.5, 0.65, 0.8].map((a) => mix(line, base.tile, a));
   const cross =
-    darker.find((c) => readableOn(c) && distinct(c) && further(c)) ??
-    lighter.find((c) => readableOn(c) && distinct(c) && contrast(c, base.tile) >= 1.1) ??
+    stronger.find((c) => readableOn(c) && distinct(c) && further(c)) ??
+    softer.find((c) => readableOn(c) && distinct(c) && contrast(c, base.tile) >= 1.1) ??
     line;
   const selectedInk = readable(base.tile, [base.selected], 4.5);
 

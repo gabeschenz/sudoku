@@ -109,7 +109,7 @@ describe('appearance', () => {
       expect(contrast(p.entry, p.cross)).toBeGreaterThanOrEqual(3.5);
       expect(contrast(p.note, p.cross)).toBeGreaterThanOrEqual(3);
     }
-    // The built-in schemes always use the darker step.
+    // The built-in schemes always use the stronger step.
     for (const scheme of SCHEME_ORDER.slice(1)) {
       const { palette: p } = resolveAppearance({ ...DEFAULT_SETTINGS, scheme }, false);
       expect(contrast(p.cross, p.tile)).toBeGreaterThan(contrast(p.line, p.tile));

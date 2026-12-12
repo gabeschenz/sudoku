@@ -179,7 +179,7 @@ export class Board3D {
       else if (isSelected) color = p.selected;
       else if (isConflict) color = p.conflict;
       else if (selDigit && values[i] === selDigit) color = p.same;
-      // The selected row and column take a darker shade only when the
+      // The selected row and column take a stronger shade only when the
       // ruled-out shading is there for them to stand out from.
       else if (line.has(i)) color = blocked.size ? p.cross : p.line;
       else if (blocked.has(i)) color = p.line;

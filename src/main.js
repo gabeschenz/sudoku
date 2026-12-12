@@ -454,6 +454,8 @@ function describeShare({ difficulty, challenge }) {
   const level = LEVEL_INFO[difficulty].label;
   if (!challenge) return `Someone sent you this ${level} board.`;
   const help = challenge.hints ? ` with ${hintsText(challenge.hints)}` : '';
+  // With the Timer helper off, the friend's time stays out of view, like the clock.
+  if (!assists.timer) return `A friend finished this ${level} board${help}. Can you beat their time?`;
   return `A friend finished this ${level} board in ${formatTime(challenge.ms)}${help}. Can you beat it?`;
 }
 
@@ -600,6 +602,8 @@ for (const [id, label, about] of ASSISTS) {
   button.addEventListener('click', () => {
     assists[id] = !assists[id];
     saveAssists(assists);
+    // A time-to-beat message already showing goes with the clock.
+    if (id === 'timer' && !assists.timer && ui.message.startsWith('Time to beat')) ui.message = '';
     game.tidyNotes = assists.tidyNotes;
     renderHelpers();
     refresh();
