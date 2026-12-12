@@ -195,7 +195,9 @@ function linkProgress(text) {
  * Joins the lines of one of our links that a mail program broke across lines.
  * A line is joined only while the link before it is unfinished and the joined
  * text still reads as our link, so a line such as "Sent from my phone" or a
- * phone number after a whole link stays apart.
+ * phone number after a whole link stays apart. (A break between the digits
+ * of the hint count itself, at the very end, cannot be told from a line that
+ * starts with a number, so there the count is read as it stands.)
  */
 function joinWrapped(text) {
   const [first, ...rest] = text.split(/\r?\n/);
