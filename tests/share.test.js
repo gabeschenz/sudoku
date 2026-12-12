@@ -263,7 +263,7 @@ describe('pasted challenges', () => {
     expect(readPastedShare(`${sent.slice(0, -1)}\n3`)).toEqual({ error: 'board' });
     expect(readPastedShare(`${url}\n2 more boards tomorrow`).challenge).toEqual({ ms: 225_000, hints: 0 });
     const six = buildShareUrl(BASE, { puzzle, difficulty: 'medium', ms: 225_000, hints: 6 });
-    for (const after of ['612-555-0100', '5:42 PM']) {
+    for (const after of ['612-555-0100', '5:42 PM', '2 more boards tomorrow', '1st try was 5 min']) {
       expect(readPastedShare(`${challengeText('3:45', 6)} ${six}\n${after}`).challenge).toEqual({ ms: 225_000, hints: 6 });
     }
   });
@@ -272,6 +272,16 @@ describe('pasted challenges', () => {
     const started = Date.now();
     expect(readPastedShare(`x${' '.repeat(1990)}x${'\na'.repeat(995)}`)).toBeNull();
     expect(Date.now() - started).toBeLessThan(500);
+  });
+
+  it('checks the link against the time and hints in the wording', () => {
+    const three = buildShareUrl(BASE, { puzzle, difficulty: 'medium', ms: 225_000, hints: 3 });
+    const message = (tail) => `${challengeText('3:45', 3)} ${three}${tail}`;
+    expect(readPastedShare(message('5:42 PM'))).toEqual({ error: 'board' });
+    expect(readPastedShare(message('1st'))).toEqual({ error: 'board' });
+    expect(readPastedShare(message(' 5:42 PM')).challenge).toEqual({ ms: 225_000, hints: 3 });
+    expect(readPastedShare(`${url}2 more boards`)).toEqual({ error: 'board' });
+    expect(readPastedShare(`${challengeText('3:50')} ${url}`)).toEqual({ error: 'board' });
   });
 
   it('calls a link of ours with no version damaged', () => {

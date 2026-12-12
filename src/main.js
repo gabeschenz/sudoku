@@ -587,7 +587,11 @@ function openPaste() {
     (text) => {
       if (request !== pasteRequest || !pasteDialog.open || $('paste-text').value) return;
       const shared = readPastedShare(text);
-      if (!shared || shared.error === 'paste-too-long') return;
+      if (!shared) return;
+      if (shared.error === 'paste-too-long') {
+        showPasteError(shareProblem(shared));
+        return;
+      }
       $('paste-text').value = text.trim();
       lastPaste = { text: $('paste-text').value, shared };
       if (shared.error) showPasteError(shareProblem(shared));

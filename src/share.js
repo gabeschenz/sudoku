@@ -173,12 +173,27 @@ function cutOrChanged(link, rest, text) {
  */
 function endCut(link, after) {
   const hints = /&hints=([0-9]+)$/.exec(link)?.[1];
-  if (!hints) return /^\s*(?:…|\.\.\.)/.test(after) && !link.includes('&time=');
+  if (!hints) return /^\s*…/.test(after) && !link.includes('&time=');
   if (hints.length > 1 || hints === '0') return false;
-  if (/^\s*(?:…|\.\.\.)/.test(after)) return true;
-  // A digit alone, not the start of a phone number or a time such as 5:42.
-  const next = /^[ \t]*\r?\n[ \t>]*([0-9]+)(?![0-9:\-/.])/.exec(after)?.[1];
+  if (/^\s*…/.test(after)) return true;
+  // A line holding only a digit, which could be the rest of the count.
+  const next = /^[ \t]*\r?\n[ \t>]*([0-9])[ \t]*(?:\r?\n|$)/.exec(after)?.[1];
   return next !== undefined && Number(hints + next) <= MAX_HINTS;
+}
+
+/**
+ * Whether the challenge wording just before a link, if there is any, states
+ * the same time and hint count as the link. They are written together, so a
+ * difference means the link lost or gained digits on the way.
+ */
+function wordingAgrees(link, before) {
+  const wording = [...before.matchAll(WORDING)].at(-1);
+  if (!wording) return true;
+  const params = new URLSearchParams(link);
+  if (!params.has('time')) return false;
+  const seconds = wording[1].split(':').reduce((total, part) => total * 60 + Number(part), 0);
+  const hints = Number(wording[2] ?? 0);
+  return Math.abs(seconds - Number(params.get('time'))) <= 1 && hints === Number(params.get('hints'));
 }
 
 /** Whether the text holds one of our links cut off before its board. */
@@ -201,7 +216,9 @@ const IN_LINK = new RegExp(`#((?:${PAYLOAD}&)?board=${PAYLOAD})`, 'g');
 const BARE = new RegExp(`^(?:${PAYLOAD}&)?board=${PAYLOAD}$`);
 // A link written by buildShareUrl, as far as it is whole: with or without its
 // time to beat. Pasted links are read only in this form.
-const WHOLE_LINK = /^v=1&level=[a-z]+&board=[0-9]{81}(?:&time=[0-9]{1,6}&hints=[0-9]{1,2})?/;
+const WHOLE_LINK = /^v=1&level=[a-z]+&board=[0-9]{81}(?:&time=[1-9][0-9]{0,5}&hints=(?:0|[1-9][0-9]?)(?![0-9]))?/;
+// The challenge wording, with the time and hint count it states.
+const WORDING = /I finished this board in ([0-9]{1,2}(?::[0-9]{2}){1,2})(?: with ([0-9]{1,2}) hints?)?\. How fast can you finish it\?/g;
 // Our challenge wording. A link cut off before it shows its level is only
 // taken for ours when this is there too.
 const OUR_WORDING = 'How fast can you finish it?';
@@ -365,7 +382,14 @@ export function readPastedShare(text) {
       // time to beat is never read as a shorter one.
       const link = WHOLE_LINK.exec(payload)?.[0];
       const rest = payload.slice(link?.length ?? 0);
-      if (!link || cutOrChanged(link, rest, pasted) || (!rest && endCut(link, after)) || !looksRight(link)) {
+      const before = pasted.slice(0, pasted.length - after.length - payload.length);
+      if (
+        !link ||
+        cutOrChanged(link, rest, pasted) ||
+        (!rest && endCut(link, after)) ||
+        !wordingAgrees(link, before) ||
+        !looksRight(link)
+      ) {
         problem ??= { error: 'board' };
         continue;
       }
