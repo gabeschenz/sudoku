@@ -294,6 +294,10 @@ main {
   opacity: 0.5;
 }
 
+.pad button.done:disabled {
+  opacity: 0.35;
+}
+
 .pad.notes button {
   background: var(--accent-soft);
   border-style: dashed;

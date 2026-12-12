@@ -870,8 +870,9 @@ window.addEventListener('keydown', (event) => {
   if (document.querySelector('dialog[open]:not(.drawer)') || event.altKey) return;
   const key = event.key;
   // With a settings drawer open, only the arrow keys reach the board, to move
-  // the selection, and not while typing in the drawer itself.
-  if (drawerOpen() && (!(key in ARROWS) || event.target.closest?.('dialog'))) return;
+  // the selection, and not while typing in one of the drawer's fields.
+  const typing = event.target.matches?.('input, select, textarea');
+  if (drawerOpen() && (!(key in ARROWS) || typing)) return;
   const command = event.ctrlKey || event.metaKey;
 
   if (command) {
