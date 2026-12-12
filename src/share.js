@@ -157,12 +157,45 @@ function isNewerVersion(version) {
   return /^[0-9]{1,6}$/.test(version ?? '') && Number(version) > Number(VERSION);
 }
 
+// The parts of a link as buildShareUrl writes them, in order. The last two
+// come together, with a time to beat.
+const LINK_PARTS = [
+  ['v', /^1$/, /^1?$/],
+  ['level', /^[a-z]+$/, /^[a-z]*$/],
+  ['board', /^[0-9]{81}$/, /^[0-9]{0,81}$/],
+  ['time', /^[0-9]+$/, /^[0-9]*$/],
+  ['hints', /^[0-9]+$/, /^[0-9]*$/],
+];
+
 /**
- * Joins the lines of a link that a mail program broke across lines. A line is
- * joined to the one before only where the link plainly carries on: the board
- * still short of its 81 digits, a break just after "&" or "=", or a line that
- * starts with "&". A line such as "Sent from my phone" or a phone number
- * after the link stays apart, so it can never change the link's values.
+ * How far along a link written by buildShareUrl the text after its "#" is:
+ * 'whole' (with its time to beat), 'board' (whole, with no time to beat),
+ * 'partial' (cut off partway), or null when it is not one of ours.
+ */
+function linkProgress(text) {
+  const parts = text.split('&');
+  if (parts.length > LINK_PARTS.length) return null;
+  for (const [i, part] of parts.entries()) {
+    const [name, whole, start] = LINK_PARTS[i];
+    const last = i === parts.length - 1;
+    if (part.startsWith(`${name}=`)) {
+      const value = part.slice(name.length + 1);
+      if (whole.test(value)) continue;
+      if (last && start.test(value)) return 'partial';
+      return null;
+    }
+    // Cut off inside the name itself ("lev" of "level=").
+    return last && `${name}=`.startsWith(part) ? 'partial' : null;
+  }
+  if (parts.length === 3) return 'board';
+  return parts.length === 5 ? 'whole' : 'partial';
+}
+
+/**
+ * Joins the lines of one of our links that a mail program broke across lines.
+ * A line is joined only while the link before it is unfinished and the joined
+ * text still reads as our link, so a line such as "Sent from my phone" or a
+ * phone number after a whole link stays apart.
  */
 function joinWrapped(text) {
   const [first, ...rest] = text.split(/\r?\n/);
@@ -170,11 +203,13 @@ function joinWrapped(text) {
   for (const line of rest) {
     const end = out.replace(/[ \t]+$/, '');
     const next = line.replace(/^[ \t>]+/, '');
-    const board = /board=([0-9]*)$/.exec(end);
+    const link = /(?:#|^)([A-Za-z0-9=&]*)$/.exec(end)?.[1] ?? '';
+    const more = /^[A-Za-z0-9=&]+/.exec(next)?.[0] ?? '';
+    const progress = link && linkProgress(link);
     const carriesOn =
-      (board && board[1].length < 81 && /^[0-9]/.test(next)) ||
-      (/[&=]$/.test(end) && /^[A-Za-z0-9]/.test(next)) ||
-      (/[A-Za-z0-9=]$/.test(end) && next.startsWith('&'));
+      more &&
+      (progress === 'partial' || (progress === 'board' && more.startsWith('&'))) &&
+      linkProgress(link + more) !== null;
     out = carriesOn ? end + next : `${out}\n${line}`;
   }
   return out;
@@ -200,7 +235,7 @@ function readings(raw) {
   // A line is joined to the one before only when it carries on the link
   // (more digits of the board, or more "name=value" parts), so a line such
   // as "Sent from my phone" right after the link stays apart.
-  return [...new Set([raw, unescaped, joinWrapped(raw), joinWrapped(unescaped)])];
+  return [...new Set([joinWrapped(raw), joinWrapped(unescaped)])];
 }
 
 /**
@@ -218,7 +253,9 @@ function readings(raw) {
 export function readPastedShare(text) {
   const raw = String(text ?? '').trim();
   if (!raw) return null;
-  if (raw.length > MAX_PASTE_LENGTH) return raw.includes('#v=1&') ? { error: 'too-long' } : null;
+  if (raw.length > MAX_PASTE_LENGTH) {
+    return /(?:#|%23)v(?:=|%3D)1(?:&|%26)/i.test(raw) ? { error: 'paste-too-long' } : null;
+  }
   const texts = readings(raw);
   const solved = new Set();
   let problem = null;

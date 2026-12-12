@@ -451,11 +451,11 @@ function playShared(shared) {
 const DAMAGED_LINK = 'That shared board link is damaged or incomplete, so it could not be opened.';
 const NEWER_LINK =
   'That board was shared from a newer version of the game. Close and reopen the game to update it, then try again.';
-/** What to tell the player about a shared board that could not be opened. */
 const TOO_LONG = 'That is a lot of text. Copy just the link your friend sent, then paste it again.';
+/** What to tell the player about a shared board that could not be opened. */
 function shareProblem(shared) {
   if (shared.error === 'version') return NEWER_LINK;
-  if (shared.error === 'too-long') return TOO_LONG;
+  if (shared.error === 'paste-too-long') return TOO_LONG;
   return DAMAGED_LINK;
 }
 
@@ -587,7 +587,7 @@ function openPaste() {
     (text) => {
       if (request !== pasteRequest || !pasteDialog.open || $('paste-text').value) return;
       const shared = readPastedShare(text);
-      if (!shared || shared.error === 'too-long') return;
+      if (!shared || shared.error === 'paste-too-long') return;
       $('paste-text').value = text.trim();
       lastPaste = { text: $('paste-text').value, shared };
       if (shared.error) showPasteError(shareProblem(shared));

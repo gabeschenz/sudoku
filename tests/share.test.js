@@ -255,6 +255,15 @@ describe('pasted challenges', () => {
     }
   });
 
+  it('keeps the time and hints of a link broken anywhere', () => {
+    const sent = buildShareUrl(BASE, { puzzle, difficulty: 'medium', ms: 225_000, hints: 13 });
+    const start = sent.indexOf('#') + 2;
+    for (let cut = start; cut < sent.length - 1; cut++) {
+      const shared = readPastedShare(`Beat this ${sent.slice(0, cut)}\n${sent.slice(cut)}\nSent from my phone`);
+      expect(shared?.challenge, `broken after ${sent.slice(0, cut)}`).toEqual({ ms: 225_000, hints: 13 });
+    }
+  });
+
   it('finds a good link after several cut-off ones', () => {
     const cutOff = (n) => url.slice(0, url.indexOf('board=') + 10 + n);
     const text = [cutOff(1), cutOff(2), cutOff(3), `${url.slice(0, 120)}\n${url.slice(120)}`].join('\n\n');
@@ -262,7 +271,7 @@ describe('pasted challenges', () => {
   });
 
   it('asks for just the link when the paste is very long', () => {
-    expect(readPastedShare(`${'x '.repeat(3000)} ${url}`)).toEqual({ error: 'too-long' });
+    expect(readPastedShare(`${'x '.repeat(3000)} ${url}`)).toEqual({ error: 'paste-too-long' });
     expect(readPastedShare('x '.repeat(3000))).toBeNull();
   });
 
