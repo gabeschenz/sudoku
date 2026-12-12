@@ -173,7 +173,7 @@ function cutOrChanged(link, rest, wording) {
  */
 function endCut(link, after) {
   const hints = /&hints=([0-9]+)$/.exec(link)?.[1];
-  if (!hints) return /^[ \t]*(?:…|\.{2,})/.test(after) && !link.includes('&time=');
+  if (!hints) return false;
   if (hints.length > 1 || hints === '0') return false;
   if (/^[ \t]*(?:…|\.{2,})/.test(after)) return true;
   // A line holding only a digit, which could be the rest of the count.
@@ -290,7 +290,7 @@ function joinWrapped(text) {
     // say) is left for the link reader to set aside.
     const carriesOn =
       more &&
-      (progress === 'partial' || (progress === 'board' && more.startsWith('&'))) &&
+      (progress === 'partial' || (progress === 'board' && more.startsWith('&t'))) &&
       linkProgress(link + more[0]) !== null;
     if (carriesOn) {
       current = end + next;
@@ -355,7 +355,8 @@ export function readPastedShare(text) {
   const raw = String(text ?? '').trim();
   if (!raw) return null;
   if (raw.length > MAX_PASTE_LENGTH) {
-    return /(?:#|%23)v(?:=|%3D)[0-9]+(?:&|%26)/i.test(raw) ? { error: 'paste-too-long' } : null;
+    const ours = /(?:#|%23|^[ \t>]*)v(?:=|%3D)[0-9]+(?:&|%26)(?:level|board)(?:=|%3D)/im;
+    return ours.test(raw) ? { error: 'paste-too-long' } : null;
   }
   const pasted = reading(raw);
   const solved = new Set();

@@ -562,7 +562,12 @@ function playPasted() {
     offerSharedBoard(shared);
     return;
   }
-  if (!$('paste-text').value.trim()) showPasteError('Paste the message or link your friend sent into the box first.');
+  if (!$('paste-text').value.trim()) {
+    // Keep the advice about a clipboard too long to read.
+    if ($('paste-error').textContent !== TOO_LONG) {
+      showPasteError('Paste the message or link your friend sent into the box first.');
+    }
+  }
   else showPasteError(shared ? shareProblem(shared) : NO_LINK);
 }
 
