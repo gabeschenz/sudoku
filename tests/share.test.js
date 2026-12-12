@@ -161,8 +161,26 @@ describe('pasted challenges', () => {
     expect(readPastedShare(url.replace('time=225', 'time=abc'))).toEqual({ error: 'time' });
   });
 
-  it('refuses very long text', () => {
-    expect(readPastedShare(`${'x'.repeat(2500)} ${url}`)).toEqual({ error: 'too-long' });
+  it('finds the board in a long message, and ignores text too long to be one', () => {
+    expect(readPastedShare(`${'x'.repeat(2500)} ${url}`).puzzle).toEqual(puzzle);
+    expect(readPastedShare('x'.repeat(3000))).toBeNull();
+    expect(readPastedShare(`${'x'.repeat(25_000)} ${url}`)).toBeNull();
+  });
+
+  it('finds the board when the link is wrapped in quotes or brackets', () => {
+    for (const text of [`“${url}”`, `"${url}"`, `<${url}>`, `«${url}»`, `[${url}]`, `‘${url}’`, `${url}!`]) {
+      expect(readPastedShare(`Beat this ${text}`).puzzle).toEqual(puzzle);
+    }
+  });
+
+  it('ignores other sites that also use "board="', () => {
+    expect(readPastedShare('https://trello.com/b/x#board=abc')).toBeNull();
+    expect(readPastedShare('https://site.example/page?board=5')).toBeNull();
+    expect(readPastedShare('board=5')).toBeNull();
+  });
+
+  it('skips an unrelated "#board=" link to find ours later in the text', () => {
+    expect(readPastedShare(`see https://trello.com/b/x#board=abc and ${url}`).puzzle).toEqual(puzzle);
   });
 });
 

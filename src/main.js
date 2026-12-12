@@ -537,22 +537,25 @@ function openPaste() {
   for (const dialog of [menuDialog, newDialog]) if (dialog.open) dialog.close();
   $('paste-text').value = '';
   showPasteError('');
-  const showBox = () => {
-    if (!pasteDialog.open) pasteDialog.showModal();
-  };
+  // Open the box first: it stops the clock while the phone asks about the
+  // clipboard, and it is where the player pastes if that is refused.
+  pasteDialog.showModal();
   // Reading the clipboard needs the player's say-so: iPhone shows a small
-  // Paste button first. If it is refused or holds no board, the box is used.
-  if (!navigator.clipboard?.readText) return showBox();
-  navigator.clipboard.readText().then(
+  // Paste button first. If it is refused or holds no board, the box stays.
+  navigator.clipboard?.readText?.().then(
     (text) => {
       const shared = readPastedShare(text);
-      if (shared && !shared.error) offerSharedBoard(shared);
-      else {
-        showBox();
-        if (shared) showPasteError(DAMAGED_LINK);
+      if (!shared || !pasteDialog.open) return;
+      if (shared.error) return showPasteError(DAMAGED_LINK);
+      // Most likely the player's own challenge, copied for sending. Leave the
+      // box open for the friend's message rather than restart their board.
+      if (game.isPuzzle(shared.puzzle)) {
+        return showPasteError('Your clipboard holds the board you already have. Paste the message your friend sent.');
       }
+      pasteDialog.close();
+      offerSharedBoard(shared);
     },
-    showBox,
+    () => {},
   );
 }
 

@@ -133,8 +133,18 @@ export function compareTimes(yourMs, theirMs) {
   return { winner: yours < theirs ? 'you' : 'them', gap };
 }
 
-// Pasted text is a whole message at most; anything longer is not one of ours.
-const MAX_PASTE_LENGTH = 2000;
+// Text longer than this is not looked through at all (a whole copied page,
+// say). A real challenge message is a few hundred characters.
+const MAX_PASTE_LENGTH = 20_000;
+// Our links only ever use letters, digits, "=" and "&" after the "#". Matching
+// just those leaves out quotes, brackets and full stops that a message app
+// may put around or after the link.
+const PAYLOAD = '[A-Za-z0-9=&]*';
+const IN_LINK = new RegExp(`#(${PAYLOAD}\\bboard=${PAYLOAD})`, 'g');
+const BARE = new RegExp(`^${PAYLOAD}\\bboard=${PAYLOAD}$`);
+// Only text that names our version is treated as a share; other sites use
+// "board=" too.
+const isOurs = (payload) => /(^|&)v=/.test(payload);
 
 /**
  * Finds a shared board in pasted text: the challenge message with its link,
@@ -146,12 +156,12 @@ const MAX_PASTE_LENGTH = 2000;
  */
 export function readPastedShare(text) {
   const pasted = String(text ?? '').trim();
-  if (!pasted) return null;
-  if (pasted.length > MAX_PASTE_LENGTH) return { error: 'too-long' };
+  if (!pasted || pasted.length > MAX_PASTE_LENGTH) return null;
   // The link's "#..." part, wherever it sits in the message.
-  const inLink = pasted.match(/#([^\s#]*\bboard=[^\s#]*)/);
-  if (inLink) return readShare(inLink[1].replace(/[.,;:!?)\]'"]+$/, ''));
+  for (const [, payload] of pasted.matchAll(IN_LINK)) {
+    if (isOurs(payload)) return readShare(payload);
+  }
   // The bare "v=1&level=...&board=..." part on its own.
-  if (/^[^\s#]*\bboard=[^\s#]*$/.test(pasted)) return readShare(pasted);
+  if (BARE.test(pasted) && isOurs(pasted)) return readShare(pasted);
   return null;
 }
