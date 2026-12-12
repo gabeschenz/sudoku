@@ -14,7 +14,7 @@ import {
 import { Board3D } from './board3d.js';
 import { Game, loadGame, saveGame } from './game.js';
 import { clearHistory, loadHistory, recordWin, summarize } from './history.js';
-import { buildShareUrl, challengeText, compareTimes, readShare } from './share.js';
+import { buildShareUrl, challengeText, compareTimes, readPastedShare, readShare } from './share.js';
 import { DIFFICULTIES, unitCells } from './sudoku.js';
 import { LESSONS } from './tutorial.js';
 
@@ -444,6 +444,33 @@ function playShared(shared) {
   refresh();
 }
 
+const DAMAGED_LINK = 'That shared board link is damaged or incomplete, so it could not be opened.';
+
+/**
+ * Plays a checked shared board, whether it came from a link or was pasted.
+ * A different puzzle already under way is only replaced if the player agrees.
+ */
+function offerSharedBoard(shared) {
+  // The same board, already under way: keep the progress, add the time to beat.
+  if (game.isPuzzle(shared.puzzle) && !game.completed) {
+    if (shared.challenge) game.challenge = shared.challenge;
+    ui.message = describeShare(shared);
+    refresh();
+    saveGame(game);
+    return;
+  }
+
+  const busy = game.loaded && !game.completed && (game.canUndo || game.elapsedMs >= 1000);
+  if (!busy) {
+    for (const dialog of [newDialog, winDialog]) if (dialog.open) dialog.close();
+    playShared(shared);
+    return;
+  }
+  pendingShare = shared;
+  $('shared-text').textContent = `${describeShare(shared)} Playing it replaces the puzzle you have going.`;
+  if (!sharedDialog.open) sharedDialog.showModal();
+}
+
 /**
  * Opens a board from a shared link ("#v=1&level=...&board=...&time=...").
  * Returns true when it took over the screen (started the board or asked
@@ -456,34 +483,15 @@ function openSharedLink() {
   history.replaceState(null, '', location.pathname + location.search);
 
   if (shared.error) {
-    const note = 'That shared board link is damaged or incomplete, so it could not be opened.';
     if (game.loaded && !game.completed) {
-      ui.message = note;
+      ui.message = DAMAGED_LINK;
       refresh();
       return false;
     }
-    openNewDialog(note);
+    openNewDialog(DAMAGED_LINK);
     return true;
   }
-
-  // The same board, already under way: keep the progress, add the time to beat.
-  if (game.isPuzzle(shared.puzzle) && !game.completed) {
-    if (shared.challenge) game.challenge = shared.challenge;
-    ui.message = describeShare(shared);
-    refresh();
-    saveGame(game);
-    return true;
-  }
-
-  const busy = game.loaded && !game.completed && (game.canUndo || game.elapsedMs >= 1000);
-  if (!busy) {
-    for (const dialog of [newDialog, winDialog]) if (dialog.open) dialog.close();
-    playShared(shared);
-    return true;
-  }
-  pendingShare = shared;
-  $('shared-text').textContent = `${describeShare(shared)} Playing it replaces the puzzle you have going.`;
-  if (!sharedDialog.open) sharedDialog.showModal();
+  offerSharedBoard(shared);
   return true;
 }
 
@@ -498,6 +506,64 @@ sharedDialog.addEventListener('close', () => {
 });
 // A link opened while the game is already showing in this tab.
 window.addEventListener('hashchange', openSharedLink);
+
+// Pasting a challenge. A copy installed on an iPhone home screen never opens
+// links (they go to Safari, which keeps separate saved games), so the friend
+// copies the message and pastes it here instead.
+const pasteDialog = $('paste-dialog');
+
+function showPasteError(text) {
+  $('paste-error').textContent = text;
+  $('paste-error').hidden = !text;
+}
+
+/** Plays the board in `text` if there is one; otherwise says what is wrong. */
+function playPasted(text) {
+  const shared = readPastedShare(text);
+  if (shared && !shared.error) {
+    if (pasteDialog.open) pasteDialog.close();
+    offerSharedBoard(shared);
+    return true;
+  }
+  showPasteError(
+    shared
+      ? DAMAGED_LINK
+      : 'There is no challenge link in that text. Copy the whole message or link your friend sent, then paste it again.',
+  );
+  return false;
+}
+
+function openPaste() {
+  for (const dialog of [menuDialog, newDialog]) if (dialog.open) dialog.close();
+  $('paste-text').value = '';
+  showPasteError('');
+  const showBox = () => {
+    if (!pasteDialog.open) pasteDialog.showModal();
+  };
+  // Reading the clipboard needs the player's say-so: iPhone shows a small
+  // Paste button first. If it is refused or holds no board, the box is used.
+  if (!navigator.clipboard?.readText) return showBox();
+  navigator.clipboard.readText().then(
+    (text) => {
+      const shared = readPastedShare(text);
+      if (shared && !shared.error) offerSharedBoard(shared);
+      else {
+        showBox();
+        if (shared) showPasteError(DAMAGED_LINK);
+      }
+    },
+    showBox,
+  );
+}
+
+$('menu-paste').addEventListener('click', openPaste);
+$('new-paste').addEventListener('click', openPaste);
+$('paste-open').addEventListener('click', () => playPasted($('paste-text').value));
+$('paste-cancel').addEventListener('click', () => pasteDialog.close());
+// With no puzzle to go back to, the player still has to pick one.
+pasteDialog.addEventListener('close', () => {
+  if (!game.loaded && !sharedDialog.open) openNewDialog();
+});
 
 // --- menu, install, play history ----------------------------------------------
 

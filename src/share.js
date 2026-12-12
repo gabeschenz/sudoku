@@ -132,3 +132,26 @@ export function compareTimes(yourMs, theirMs) {
   if (yours === theirs) return { winner: 'tie', gap: 0 };
   return { winner: yours < theirs ? 'you' : 'them', gap };
 }
+
+// Pasted text is a whole message at most; anything longer is not one of ours.
+const MAX_PASTE_LENGTH = 2000;
+
+/**
+ * Finds a shared board in pasted text: the challenge message with its link,
+ * the link alone, or just the part after "#". This is how a board reaches a
+ * copy installed on an iPhone home screen, which never opens links itself.
+ *
+ * Returns the same as readShare: null when the text holds no shared board,
+ * { error } when it holds a damaged one, and otherwise the board.
+ */
+export function readPastedShare(text) {
+  const pasted = String(text ?? '').trim();
+  if (!pasted) return null;
+  if (pasted.length > MAX_PASTE_LENGTH) return { error: 'too-long' };
+  // The link's "#..." part, wherever it sits in the message.
+  const inLink = pasted.match(/#([^\s#]*\bboard=[^\s#]*)/);
+  if (inLink) return readShare(inLink[1].replace(/[.,;:!?)\]'"]+$/, ''));
+  // The bare "v=1&level=...&board=..." part on its own.
+  if (/^[^\s#]*\bboard=[^\s#]*$/.test(pasted)) return readShare(pasted);
+  return null;
+}

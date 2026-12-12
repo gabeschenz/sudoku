@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Game, loadGame, saveGame } from '../src/game.js';
-import { buildShareUrl, challengeText, compareTimes, isChallenge, readShare } from '../src/share.js';
+import { buildShareUrl, challengeText, compareTimes, isChallenge, readPastedShare, readShare } from '../src/share.js';
 import { generate, mulberry32 } from '../src/sudoku.js';
 
 const BASE = 'https://example.github.io/sudoku/';
@@ -124,6 +124,45 @@ describe('share links', () => {
     expect(isChallenge(null)).toBe(false);
     expect(isChallenge({ ms: 'soon', hints: 0 })).toBe(false);
     expect(isChallenge({ ms: 225_000, hints: -1 })).toBe(false);
+  });
+});
+
+describe('pasted challenges', () => {
+  const { puzzle } = generate('medium', mulberry32(11));
+  const url = buildShareUrl(BASE, { puzzle, difficulty: 'medium', ms: 225_000, hints: 0 });
+  const payload = url.slice(url.indexOf('#') + 1);
+
+  it('finds the board in the whole message, the link, or the bare "#" part', () => {
+    const message = `${challengeText('3:45')} ${url}`;
+    for (const text of [message, url, `  ${url}\n`, `#${payload}`, payload, `Try this: ${url}.`, `(${url})`]) {
+      const shared = readPastedShare(text);
+      expect(shared.puzzle).toEqual(puzzle);
+      expect(shared.challenge).toEqual({ ms: 225_000, hints: 0 });
+    }
+  });
+
+  it('finds the board when the message is on several lines', () => {
+    const shared = readPastedShare(`${challengeText('3:45')}\n\n${url}\nSent from my phone`);
+    expect(shared.puzzle).toEqual(puzzle);
+  });
+
+  it('says there is nothing there for text with no board', () => {
+    expect(readPastedShare('')).toBeNull();
+    expect(readPastedShare('   ')).toBeNull();
+    expect(readPastedShare(undefined)).toBeNull();
+    expect(readPastedShare('see you at 3')).toBeNull();
+    expect(readPastedShare(BASE)).toBeNull();
+    expect(readPastedShare('https://example.com/#section-2')).toBeNull();
+  });
+
+  it('reports a damaged board rather than guessing', () => {
+    const cut = url.slice(0, url.indexOf('board=') + 30);
+    expect(readPastedShare(`${challengeText('3:45')} ${cut}`)).toEqual({ error: 'board' });
+    expect(readPastedShare(url.replace('time=225', 'time=abc'))).toEqual({ error: 'time' });
+  });
+
+  it('refuses very long text', () => {
+    expect(readPastedShare(`${'x'.repeat(2500)} ${url}`)).toEqual({ error: 'too-long' });
   });
 });
 
