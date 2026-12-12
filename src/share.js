@@ -133,8 +133,9 @@ export function compareTimes(yourMs, theirMs) {
   return { winner: yours < theirs ? 'you' : 'them', gap };
 }
 
-// Text longer than this is not looked through at all (a whole copied page,
-// say). A real challenge message is a few hundred characters.
+// Text longer than this holding one of our links gets a request to copy just
+// the link (a whole copied page, say). A real challenge message is a few
+// hundred characters.
 const MAX_PASTE_LENGTH = 4_000;
 
 // A link in pasted text: "v=" and what follows it, after a "#" or at the
@@ -151,13 +152,15 @@ const WORDING_BEFORE_LINK =
 
 /**
  * Whether a link found in pasted text is ours: other sites use "#v=" too.
- * Ours go on with "&level=" and a letter, or "&board=" and a digit, or are
- * cut off partway through "&level=". (One cut off before its "&" cannot be
- * told apart from another site's, so it is not counted.)
+ * Ours go on with "&level=" and one of our level names, or are cut off
+ * partway through those. (One cut off before its "&" cannot be told apart
+ * from another site's, so it is not counted.)
  */
 function isOurs(payload) {
   const rest = payload.replace(/^v=[0-9]+/, '');
-  return /^&(?:level=[a-z]|board=[0-9])/.test(rest) || (rest !== '' && '&level='.startsWith(rest));
+  if (rest !== '' && '&level='.startsWith(rest)) return true;
+  const level = /^&level=([a-z]+)(&|$)/.exec(rest);
+  return Boolean(level) && DIFFICULTIES.some((name) => (level[2] ? name === level[1] : name.startsWith(level[1])));
 }
 
 /** Whether a link's version names a later version of the game than this one. */
@@ -175,7 +178,9 @@ function wordingAgrees(link, wording) {
   if (!wording) return true;
   const params = new URLSearchParams(link);
   const seconds = wording[1].split(':').reduce((total, part) => total * 60 + Number(part), 0);
-  return Math.abs(seconds - Number(params.get('time'))) <= 1 && Number(wording[2] ?? 0) === Number(params.get('hints'));
+  // The link caps the hint count at MAX_HINTS; the wording does not.
+  const hints = Math.min(Number(wording[2] ?? 0), MAX_HINTS);
+  return Math.abs(seconds - Number(params.get('time'))) <= 1 && hints === Number(params.get('hints'));
 }
 
 /**
@@ -199,10 +204,6 @@ function wordingAgrees(link, wording) {
 export function readPastedShare(text) {
   const raw = String(text ?? '').trim();
   if (!raw) return null;
-  if (raw.length > MAX_PASTE_LENGTH) {
-    const ours = /(?:#|%23|^[ \t>]*)v(?:=|%3D)[0-9]+(?:&amp;|&|%26)(?:level|board)(?:=|%3D)/im;
-    return ours.test(raw) ? { error: 'paste-too-long' } : null;
-  }
   const pasted = raw
     .replace(/&amp;/gi, '&')
     // Each run of escapes on its own, so a stray "100%" elsewhere does no harm.
@@ -216,6 +217,7 @@ export function readPastedShare(text) {
 
   const found = [...pasted.matchAll(PASTED_LINK)].filter((match) => isOurs(match[1])).at(-1);
   if (!found) return null;
+  if (raw.length > MAX_PASTE_LENGTH) return { error: 'paste-too-long' };
   const payload = found[1];
   const start = found.index + found[0].length - payload.length;
 

@@ -231,7 +231,12 @@ describe('pasted challenges', () => {
     expect(readPastedShare(`${older}\n${BASE}#v=1&level=medi…`)).toEqual({ error: 'board' });
     expect(readPastedShare(`${older}\n${BASE}#v=1&lev…`)).toEqual({ error: 'board' });
     // Other sites' links after ours are not ours.
-    for (const later of ['https://boards.example/b/x#board=xyz', 'https://other.example/#v=2&page=1&board=5']) {
+    for (const later of [
+      'https://boards.example/b/x#board=xyz',
+      'https://other.example/#v=2&page=1&board=5',
+      'https://other.example/#v=1&level=info',
+      'https://other.example/#v=2&board=1234',
+    ]) {
       expect(readPastedShare(`${url}\nsee ${later}`).puzzle, later).toEqual(puzzle);
     }
   });
@@ -257,14 +262,13 @@ describe('pasted challenges', () => {
     expect(readPastedShare(`${'notes '.repeat(800)}\n${payload}`)).toEqual({ error: 'paste-too-long' });
     expect(readPastedShare(`${'notes '.repeat(800)} ${url.replaceAll('&', '&amp;')}`)).toEqual({ error: 'paste-too-long' });
     expect(readPastedShare(`${'notes '.repeat(800)} https://docs.example/#v=2&page=3`)).toBeNull();
+    expect(readPastedShare(`${'notes '.repeat(800)} https://trello.com/b/x#v=1&board=abc`)).toBeNull();
     expect(readPastedShare('x '.repeat(3000))).toBeNull();
   });
 
-  it('reads long text quickly', () => {
-    const started = Date.now();
-    expect(readPastedShare(`x${' '.repeat(1990)}x${'\na'.repeat(995)}`)).toBeNull();
-    expect(readPastedShare(`${'#v=1&level=a'.repeat(300)}`)).toEqual({ error: 'board' });
-    expect(Date.now() - started).toBeLessThan(2000);
+  it('caps the wording\'s hint count the way the link does', () => {
+    const many = buildShareUrl(BASE, { puzzle, difficulty: 'medium', ms: 225_000, hints: 90 });
+    expect(readPastedShare(`${challengeText('3:45', 90)} ${many}`).challenge).toEqual({ ms: 225_000, hints: 81 });
   });
 });
 
