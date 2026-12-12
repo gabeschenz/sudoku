@@ -158,7 +158,7 @@ export function resolveAppearance(settings, systemDark) {
   const lighter = [0.35, 0.5, 0.65, 0.8].map((a) => mix(line, base.tile, a));
   const cross =
     darker.find((c) => readableOn(c) && distinct(c) && further(c)) ??
-    lighter.find((c) => readableOn(c) && distinct(c)) ??
+    lighter.find((c) => readableOn(c) && distinct(c) && contrast(c, base.tile) >= 1.1) ??
     line;
   const selectedInk = readable(base.tile, [base.selected], 4.5);
 

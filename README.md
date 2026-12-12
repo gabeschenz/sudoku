@@ -43,7 +43,7 @@ viewed straight-on so the grid stays square.
   keeps running, so play history and shared boards still get a time, and
   turning a helper off never changes the hint count. While Helpers or
   Appearance is open, the clock stops and entries wait, but you can still
-  select cells (by tapping or with the arrow keys) to see the highlighting.
+  select cells to see the highlighting.
 - **Appearance settings**: eight color schemes, custom colors, and six fonts.
   Digit colors are corrected automatically if a custom choice would make
   them unreadable.

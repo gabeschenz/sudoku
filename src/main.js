@@ -457,11 +457,17 @@ function describeShare({ difficulty, challenge }) {
   return `A friend finished this ${level} board in ${formatTime(challenge.ms)}${help}. Can you beat it?`;
 }
 
+// What to say once a shared board is in play. With the Timer helper off, the
+// friend's time stays out of view, like the clock.
+function sharedMessage(shared) {
+  if (!shared.challenge) return 'Here is the board you were sent.';
+  if (!assists.timer) return 'A friend sent you this board. Can you beat their time?';
+  return `Time to beat: ${formatTime(shared.challenge.ms)}. The clock is running.`;
+}
+
 function playShared(shared) {
   game.startShared(shared);
-  ui.message = shared.challenge
-    ? `Time to beat: ${formatTime(shared.challenge.ms)}. The clock is running.`
-    : 'Here is the board you were sent.';
+  ui.message = sharedMessage(shared);
   refresh();
 }
 
@@ -490,7 +496,7 @@ function openSharedLink() {
   // The same board, already under way: keep the progress, add the time to beat.
   if (game.isPuzzle(shared.puzzle) && !game.completed) {
     if (shared.challenge) game.challenge = shared.challenge;
-    ui.message = describeShare(shared);
+    ui.message = sharedMessage(shared);
     refresh();
     saveGame(game);
     return true;
@@ -871,9 +877,9 @@ window.addEventListener('keydown', (event) => {
   if (document.querySelector('dialog[open]:not(.drawer)') || event.altKey) return;
   const key = event.key;
   // With a settings drawer open, only the arrow keys reach the board, to move
-  // the selection, and not while typing in one of the drawer's fields.
-  const typing = event.target.matches?.('input, select, textarea');
-  if (drawerOpen() && (!(key in ARROWS) || typing)) return;
+  // the selection, and only when the focus is outside the drawer (after a tap
+  // on the board), so the drawer can still scroll with them.
+  if (drawerOpen() && (!(key in ARROWS) || event.target.closest?.('dialog'))) return;
   const command = event.ctrlKey || event.metaKey;
 
   if (command) {
