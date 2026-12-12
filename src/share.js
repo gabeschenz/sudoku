@@ -176,7 +176,8 @@ function endCut(link, after) {
   if (!hints) return /^\s*(?:…|\.\.\.)/.test(after) && !link.includes('&time=');
   if (hints.length > 1 || hints === '0') return false;
   if (/^\s*(?:…|\.\.\.)/.test(after)) return true;
-  const next = /^[ \t]*\r?\n[ \t>]*([0-9])/.exec(after)?.[1];
+  // A digit alone, not the start of a phone number or a time such as 5:42.
+  const next = /^[ \t]*\r?\n[ \t>]*([0-9]+)(?![0-9:\-/.])/.exec(after)?.[1];
   return next !== undefined && Number(hints + next) <= MAX_HINTS;
 }
 
@@ -250,27 +251,42 @@ function linkProgress(text) {
  * text still reads as our link, so a line such as "Sent from my phone" or a
  * phone number after a whole link stays apart. (A break between the digits
  * of the hint count itself, at the very end, cannot be told from a line that
- * starts with a number, so there the count is read as it stands.)
+ * starts with a number; endCut reports such a link as damaged.)
  */
 function joinWrapped(text) {
   const [first, ...rest] = text.split(/\r?\n/);
-  let out = first;
+  const done = [];
+  let current = first;
   for (const line of rest) {
-    const end = out.replace(/[ \t]+$/, '');
+    const end = current.trimEnd();
     const next = line.replace(/^[ \t>]+/, '');
-    // The link at the end of the last line: after its "#", or the whole line
-    // when only the part after "#" was pasted.
-    const lastLine = end.slice(end.lastIndexOf('\n') + 1).replace(/^[ \t>]+/, '');
-    const link = /(?:#|^)([A-Za-z0-9=&]*)$/.exec(lastLine)?.[1];
     const more = /^[A-Za-z0-9=&]+/.exec(next)?.[0] ?? '';
+    const link = trailingLink(end);
     const progress = link === undefined ? null : linkProgress(link);
     const carriesOn =
       more &&
       (progress === 'partial' || (progress === 'board' && more.startsWith('&'))) &&
       linkProgress(link + more) !== null;
-    out = carriesOn ? end + next : `${out}\n${line}`;
+    if (carriesOn) {
+      current = end + next;
+    } else {
+      done.push(current);
+      current = line;
+    }
   }
-  return out;
+  done.push(current);
+  return done.join('\n');
+}
+
+/**
+ * The link at the end of a line: what follows its "#", or the whole line when
+ * only the part after "#" was pasted. Undefined when the line ends otherwise.
+ */
+function trailingLink(line) {
+  let start = line.length;
+  while (start > 0 && /[A-Za-z0-9=&]/.test(line[start - 1])) start--;
+  if (line[start - 1] === '#') return line.slice(start);
+  return /^[ \t>]*$/.test(line.slice(0, start)) ? line.slice(start) : undefined;
 }
 
 /**
@@ -331,13 +347,12 @@ export function readPastedShare(text) {
         const payload = match[1];
         payloads.push({ payload, after: line.slice(match.index + 1 + payload.length) + below });
       }
-      const bare = line.trim().replace(/^>+\s*/, '');
+      const bare = line.replace(/^[ \t>]+/, '').trim();
       if (BARE.test(bare)) payloads.push({ payload: bare, after: below });
     }
     for (const { payload, after } of payloads.reverse()) {
       // Other sites use "board=" too; ours always say which version they are.
       const version = /(?:^|&)v=([^&]*)/.exec(payload)?.[1];
-      if (version === undefined) continue;
       if (version !== VERSION) {
         // Ours if it has our level or an 81-digit board, or comes with our wording.
         const ours =

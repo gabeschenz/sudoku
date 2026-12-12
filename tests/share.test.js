@@ -144,6 +144,7 @@ describe('pasted challenges', () => {
 
   it('finds the bare "#" part on a line of its own', () => {
     expect(readPastedShare(`Beat this:\n${payload}`).puzzle).toEqual(puzzle);
+    expect(readPastedShare(`> > ${payload}`).puzzle).toEqual(puzzle);
     const cut = payload.indexOf('board=') + 30;
     expect(readPastedShare(`Beat this:\n${payload.slice(0, cut)}\n${payload.slice(cut)}`).puzzle).toEqual(puzzle);
   });
@@ -261,6 +262,20 @@ describe('pasted challenges', () => {
     const sent = buildShareUrl(BASE, { puzzle, difficulty: 'medium', ms: 225_000, hints: 13 });
     expect(readPastedShare(`${sent.slice(0, -1)}\n3`)).toEqual({ error: 'board' });
     expect(readPastedShare(`${url}\n2 more boards tomorrow`).challenge).toEqual({ ms: 225_000, hints: 0 });
+    const six = buildShareUrl(BASE, { puzzle, difficulty: 'medium', ms: 225_000, hints: 6 });
+    for (const after of ['612-555-0100', '5:42 PM']) {
+      expect(readPastedShare(`${challengeText('3:45', 6)} ${six}\n${after}`).challenge).toEqual({ ms: 225_000, hints: 6 });
+    }
+  });
+
+  it('reads long runs of spaces quickly', () => {
+    const started = Date.now();
+    expect(readPastedShare(`x${' '.repeat(1990)}x${'\na'.repeat(995)}`)).toBeNull();
+    expect(Date.now() - started).toBeLessThan(500);
+  });
+
+  it('calls a link of ours with no version damaged', () => {
+    expect(readPastedShare(`${challengeText('3:45')} ${url.replace('v=1&', '')}`)).toEqual({ error: 'board' });
   });
 
   it('leaves off letters run onto the end of a link', () => {
