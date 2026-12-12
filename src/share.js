@@ -207,9 +207,14 @@ function isOurs(payload, wording) {
   return DIFFICULTIES.includes(level) || /(?:^|&)board=[0-9]{81}(?:&|$)/.test(payload) || Boolean(wording);
 }
 
-/** Whether "v=1..." with no board in it is one of our links, cut off early. */
-function cutBeforeBoard(run, wording) {
+/**
+ * Whether "v=1..." with no board in it is one of our links, cut off early.
+ * Before it shows a level, it counts as ours when our wording comes before
+ * it, or when it got as far as "&" after a web address.
+ */
+function cutBeforeBoard(run, wording, address) {
   if (linkProgress(run) !== 'partial') return false;
+  if (address && run.startsWith('v=1&')) return true;
   const level = /&level=([a-z]*)$/.exec(run)?.[1];
   return (
     /&level=[a-z]+&/.test(run) || (level && DIFFICULTIES.some((name) => name.startsWith(level))) || Boolean(wording)
@@ -292,6 +297,8 @@ function joinWrapped(text) {
     // say) is left for the link reader to set aside.
     const carriesOn =
       more &&
+      // A line that starts a link of its own is never the rest of another.
+      !more.startsWith('v=') &&
       (progress === 'partial' || (progress === 'board' && more.startsWith('&t'))) &&
       linkProgress(link + more[0]) !== null;
     if (carriesOn) {
@@ -395,7 +402,8 @@ export function readPastedShare(text) {
     // The wording of the same message, when it sits right before the link.
     const wording = WORDING_BEFORE_LINK.exec(pasted.slice(Math.max(0, at - 200), at));
     if (cut) {
-      if (cutBeforeBoard(payload, wording)) failed(payload, 'board');
+      const address = /https?:\/\/\S*#$/.test(pasted.slice(Math.max(0, at - 200), at));
+      if (cutBeforeBoard(payload, wording, address)) failed(payload, 'board');
       continue;
     }
     // Other sites use "board=" too; ours always say which version they are.

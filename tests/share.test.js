@@ -351,6 +351,16 @@ describe('pasted challenges', () => {
     expect(readPastedShare(`${'notes '.repeat(800)} ${escaped}`)).toEqual({ error: 'paste-too-long' });
   });
 
+  it('does not join a new link onto an older one cut off above it', () => {
+    expect(readPastedShare(`${BASE}#v=1&level=ha\n${payload}`).puzzle).toEqual(puzzle);
+  });
+
+  it('calls a link of ours cut off right after "v=1&" damaged', () => {
+    for (const end of ['&', '&level', '&level=']) {
+      expect(readPastedShare(`${BASE}#v=1${end}`)).toEqual({ error: 'board' });
+    }
+  });
+
   it('treats "..." after a link like "…"', () => {
     const sent = buildShareUrl(BASE, { puzzle, difficulty: 'medium', ms: 225_000, hints: 13 });
     expect(readPastedShare(`${sent.slice(0, -1)}...`)).toEqual({ error: 'board' });
@@ -430,7 +440,7 @@ describe('pasted challenges', () => {
   });
 
   it('calls a link cut off before its level damaged', () => {
-    expect(readPastedShare(`${BASE}#v=1&le`)).toBeNull();
+    expect(readPastedShare(`${BASE}#v=1&le`)).toEqual({ error: 'board' });
     expect(readPastedShare(`${challengeText('3:45')} ${BASE}#v=1&le`)).toEqual({ error: 'board' });
     expect(readPastedShare('v=1&level=med')).toEqual({ error: 'board' });
   });
