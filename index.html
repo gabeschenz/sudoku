@@ -21,6 +21,10 @@
         <h1>Sudoku</h1>
         <div class="status">
           <span id="difficulty" class="chip"></span>
+          <span id="target" class="chip target" title="Time to beat" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4h11l-1.5 4L16 12H7v9z" /></svg>
+            <span id="target-time"></span>
+          </span>
           <button id="pause" class="chip" type="button" aria-label="Pause game">
             <span id="timer">0:00</span>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path id="pause-icon" d="M7 5h3v14H7zM14 5h3v14h-3z" /></svg>
@@ -78,7 +82,7 @@
 
     <dialog id="new-dialog">
       <h2>New game</h2>
-      <p>Choose a difficulty.</p>
+      <p id="new-intro">Choose a difficulty.</p>
       <div id="levels" class="choices"></div>
       <div class="dialog-footer">
         <button id="restart" type="button">Restart this puzzle</button>
@@ -103,10 +107,25 @@
         <div><dt>Time</dt><dd id="win-time"></dd></div>
         <div><dt>Best time</dt><dd id="win-best"></dd></div>
         <div><dt>Hints used</dt><dd id="win-hints"></dd></div>
+        <div id="win-their-row" hidden><dt>Time to beat</dt><dd id="win-their-time"></dd></div>
       </dl>
+      <p id="win-verdict" class="help callout" role="status" hidden></p>
+      <div class="choices share-choice">
+        <button id="win-share" type="button">Challenge a friend<small>Send this board and your time</small></button>
+      </div>
+      <p id="win-share-status" class="help callout share-status" role="status" hidden></p>
       <div class="dialog-footer">
         <button id="win-close" type="button">View board</button>
         <button id="win-new" class="primary" type="button">New game</button>
+      </div>
+    </dialog>
+
+    <dialog id="shared-dialog">
+      <h2>A board from a friend</h2>
+      <p id="shared-text"></p>
+      <div class="dialog-footer">
+        <button id="shared-keep" type="button">Keep my game</button>
+        <button id="shared-play" class="primary" type="button">Play it</button>
       </div>
     </dialog>
 
@@ -116,6 +135,8 @@
         <button id="menu-learn" type="button">Learn techniques<small>Step-by-step lessons</small></button>
         <button id="menu-stats" type="button">Play history<small>Wins and times</small></button>
         <button id="menu-autonotes" type="button" aria-pressed="false">Auto-notes<small id="autonotes-state"></small></button>
+        <button id="menu-share" type="button" hidden>Challenge a friend<small>Send this board and your time</small></button>
+        <p id="menu-share-status" class="help callout share-status" role="status" hidden></p>
         <button id="menu-install" type="button">Install app<small>Add to your home screen</small></button>
         <p id="install-help" class="help callout" role="status" hidden></p>
         <button id="menu-appearance" type="button">Appearance<small>Colors and font</small></button>

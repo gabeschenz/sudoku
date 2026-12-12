@@ -14,6 +14,7 @@ import {
 import { Board3D } from './board3d.js';
 import { Game, loadGame, saveGame } from './game.js';
 import { clearHistory, loadHistory, recordWin, summarize } from './history.js';
+import { buildShareUrl, challengeText, compareTimes, readShare } from './share.js';
 import { DIFFICULTIES, unitCells } from './sudoku.js';
 import { LESSONS } from './tutorial.js';
 
@@ -110,6 +111,10 @@ function refresh() {
   $('notes').setAttribute('aria-pressed', String(ui.notesMode));
 
   $('difficulty').textContent = game.loaded ? LEVEL_INFO[game.difficulty].label : '';
+  const target = game.loaded ? game.challenge : null;
+  $('target').hidden = !target;
+  $('target-time').textContent = target ? formatTime(target.ms) : '';
+  $('target').setAttribute('aria-label', target ? `Time to beat: ${formatTime(target.ms)}` : '');
   $('timer').textContent = formatTime(game.elapsedMs);
   $('paused').hidden = !ui.paused;
   $('pause').setAttribute('aria-label', ui.paused ? 'Resume game' : 'Pause game');
@@ -308,7 +313,8 @@ for (const difficulty of DIFFICULTIES) {
   $('levels').append(button);
 }
 
-function openNewDialog() {
+function openNewDialog(note = '') {
+  $('new-intro').textContent = note ? `${note} Choose a difficulty.` : 'Choose a difficulty.';
   const inProgress = game.loaded && !game.completed;
   $('restart').hidden = !inProgress || !game.canUndo;
   // With no puzzle to return to, the player has to pick a level.
@@ -342,11 +348,156 @@ function onSolved() {
   $('win-time').textContent = formatTime(game.elapsedMs);
   $('win-best').textContent = isRecord ? `${formatTime(best)} (new best)` : formatTime(best);
   $('win-hints').textContent = String(game.hintsUsed);
+  showChallengeResult();
+  $('win-share-status').hidden = true;
   setTimeout(() => winDialog.showModal(), board.reducedMotion ? 0 : 1500);
+}
+
+const hintsText = (n) => `${n} ${n === 1 ? 'hint' : 'hints'}`;
+
+// On a board a friend shared, compare the finish with their time.
+function showChallengeResult() {
+  const challenge = game.challenge;
+  $('win-their-row').hidden = !challenge;
+  $('win-verdict').hidden = !challenge;
+  if (!challenge) return;
+  const theirs = formatTime(challenge.ms);
+  $('win-their-time').textContent = challenge.hints ? `${theirs} (${hintsText(challenge.hints)})` : theirs;
+  const { winner, gap } = compareTimes(game.elapsedMs, challenge.ms);
+  $('win-verdict').textContent =
+    winner === 'you'
+      ? `You beat their time by ${formatTime(gap)}.`
+      : winner === 'them'
+        ? `They were faster, by ${formatTime(gap)}.`
+        : 'A tie, to the second.';
 }
 
 $('win-close').addEventListener('click', () => winDialog.close());
 $('win-new').addEventListener('click', openNewDialog);
+
+// --- sharing a board ---------------------------------------------------------
+
+// A link to a page opened straight from disk would not work for anyone else.
+const canShareLinks = location.protocol === 'https:' || location.protocol === 'http:';
+const sharedDialog = $('shared-dialog');
+let pendingShare = null; // a shared board waiting for the player to accept it
+
+function showShareStatus(element, text, link) {
+  element.replaceChildren(text);
+  if (link) {
+    const code = document.createElement('code');
+    code.textContent = link;
+    element.append(code);
+  }
+  element.hidden = false;
+}
+
+/**
+ * Sends the finished board and the player's time. The device's own share
+ * sheet is used where there is one, so the player picks who gets it; the
+ * game never sends anything itself. Elsewhere the message is copied.
+ */
+async function shareChallenge(status) {
+  if (!game.completed || !canShareLinks) return;
+  const url = buildShareUrl(location.href, {
+    puzzle: game.puzzle,
+    difficulty: game.difficulty,
+    ms: game.elapsedMs,
+    hints: game.hintsUsed,
+  });
+  const text = challengeText(formatTime(game.elapsedMs), game.hintsUsed);
+  status.hidden = true;
+  if (navigator.share) {
+    try {
+      await navigator.share({ title: 'Sudoku challenge', text, url });
+      return;
+    } catch (error) {
+      // Closing the share sheet is not a failure.
+      if (error?.name === 'AbortError') return;
+    }
+  }
+  const message = `${text} ${url}`;
+  try {
+    await navigator.clipboard.writeText(message);
+    showShareStatus(status, 'Copied. Paste it into a message to send it.');
+  } catch {
+    showShareStatus(status, 'Copy this and send it:', message);
+  }
+}
+
+$('win-share').addEventListener('click', () => shareChallenge($('win-share-status')));
+$('menu-share').addEventListener('click', () => shareChallenge($('menu-share-status')));
+$('win-share').parentElement.hidden = !canShareLinks;
+
+function describeShare({ difficulty, challenge }) {
+  const level = LEVEL_INFO[difficulty].label;
+  if (!challenge) return `Someone sent you this ${level} board.`;
+  const help = challenge.hints ? ` with ${hintsText(challenge.hints)}` : '';
+  return `A friend finished this ${level} board in ${formatTime(challenge.ms)}${help}. Can you beat it?`;
+}
+
+function playShared(shared) {
+  game.startShared(shared);
+  ui.message = shared.challenge
+    ? `Time to beat: ${formatTime(shared.challenge.ms)}. The clock is running.`
+    : 'Here is the board you were sent.';
+  refresh();
+}
+
+/**
+ * Opens a board from a shared link ("#v=1&level=...&board=...&time=...").
+ * Returns true when it took over the screen (started the board or asked
+ * first), so the start-up code knows not to open the New game dialog.
+ */
+function openSharedLink() {
+  const shared = readShare(location.hash);
+  if (!shared) return false;
+  // Take the board out of the address so a reload does not open it again.
+  history.replaceState(null, '', location.pathname + location.search);
+
+  if (shared.error) {
+    const note = 'That shared board link is damaged or incomplete, so it could not be opened.';
+    if (game.loaded && !game.completed) {
+      ui.message = note;
+      refresh();
+      return false;
+    }
+    openNewDialog(note);
+    return true;
+  }
+
+  // The same board, already under way: keep the progress, add the time to beat.
+  if (game.isPuzzle(shared.puzzle) && !game.completed) {
+    if (shared.challenge) game.challenge = shared.challenge;
+    ui.message = describeShare(shared);
+    refresh();
+    saveGame(game);
+    return true;
+  }
+
+  const busy = game.loaded && !game.completed && (game.canUndo || game.elapsedMs >= 1000);
+  if (!busy) {
+    for (const dialog of [newDialog, winDialog]) if (dialog.open) dialog.close();
+    playShared(shared);
+    return true;
+  }
+  pendingShare = shared;
+  $('shared-text').textContent = `${describeShare(shared)} Playing it replaces the puzzle you have going.`;
+  if (!sharedDialog.open) sharedDialog.showModal();
+  return true;
+}
+
+$('shared-play').addEventListener('click', () => {
+  sharedDialog.close();
+  if (pendingShare) playShared(pendingShare);
+  pendingShare = null;
+});
+$('shared-keep').addEventListener('click', () => sharedDialog.close());
+sharedDialog.addEventListener('close', () => {
+  pendingShare = null;
+});
+// A link opened while the game is already showing in this tab.
+window.addEventListener('hashchange', openSharedLink);
 
 // --- menu, install, play history ----------------------------------------------
 
@@ -393,6 +544,8 @@ $('menu-autonotes').addEventListener('click', () => {
 $('menu').addEventListener('click', () => {
   renderAutoNotes();
   $('menu-install').hidden = isStandalone();
+  $('menu-share').hidden = !(game.completed && canShareLinks);
+  $('menu-share-status').hidden = true;
   $('install-help').hidden = true;
   menuDialog.showModal();
 });
@@ -725,7 +878,8 @@ new ResizeObserver(fitBoard).observe(area);
 
 applyAppearance();
 fitBoard();
-if (!loadGame(game) || game.completed) {
+const restored = loadGame(game);
+if (!openSharedLink() && (!restored || game.completed)) {
   refresh();
   openNewDialog();
 }

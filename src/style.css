@@ -824,3 +824,39 @@ summary {
 .callout[hidden] {
   display: none;
 }
+
+/* --- shared boards -------------------------------------------------------- */
+
+/* The time to beat on a board a friend shared. */
+.target[hidden],
+.results div[hidden],
+.choices button[hidden] {
+  display: none;
+}
+
+.share-choice {
+  margin-top: 16px;
+}
+
+.share-choice button {
+  width: 100%;
+}
+
+.share-choice[hidden] {
+  display: none;
+}
+
+/* Shown when the link could not be copied, so it can be selected by hand. */
+.share-status {
+  overflow-wrap: anywhere;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.share-status code {
+  display: block;
+  margin-top: 6px;
+  font-weight: 400;
+  -webkit-user-select: all;
+  user-select: all;
+}
