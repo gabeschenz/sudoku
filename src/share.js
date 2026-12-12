@@ -178,8 +178,9 @@ function endCut(link, after) {
   if (!hints) return /^[ \t]*(?:…|\.{2,})/.test(after);
   if (hints.length > 1 || hints === '0') return false;
   if (/^[ \t]*(?:…|\.{2,})/.test(after)) return true;
-  // A line holding only a digit, which could be the rest of the count.
-  const next = /^[ \t]*\r?\n[ \t>]*([0-9])[ \t]*(?:\r?\n|$)/.exec(after)?.[1];
+  // A line starting with a lone digit, which could be the rest of the count
+  // (not a longer number, a time such as 5:42 or a date such as 5/12).
+  const next = /^[ \t]*\r?\n[ \t>]*([0-9])(?![0-9]|[:/.-][0-9])/.exec(after)?.[1];
   return next !== undefined && Number(hints + next) <= MAX_HINTS;
 }
 
@@ -280,7 +281,7 @@ function linkProgress(text) {
  * text still reads as our link, so a line such as "Sent from my phone" or a
  * phone number after a whole link stays apart. (A break between the digits
  * of the hint count itself, at the very end, cannot be told from a line that
- * starts with a number; endCut reports such a link as damaged.)
+ * starts with a lone digit; endCut reports such a link as damaged.)
  */
 function joinWrapped(text) {
   const [first, ...rest] = text.split(/\r?\n/);
@@ -297,8 +298,9 @@ function joinWrapped(text) {
     // say) is left for the link reader to set aside.
     const carriesOn =
       more &&
-      // A line that starts a link of its own is never the rest of another.
-      !more.startsWith('v=') &&
+      // A line that starts a link of its own is never the rest of another,
+      // unless the line above ends in the "#" it goes with.
+      (!more.startsWith('v=') || link === '') &&
       (progress === 'partial' || (progress === 'board' && more.startsWith('&t'))) &&
       linkProgress(link + more[0]) !== null;
     if (carriesOn) {

@@ -361,6 +361,20 @@ describe('pasted challenges', () => {
     }
   });
 
+  it('joins a link broken right after its "#" even with text after it', () => {
+    for (const tail of ['.', ' Thanks!', ')']) {
+      const text = `(${BASE}#\n${payload}${tail}`;
+      expect(readPastedShare(text)?.puzzle, text).toEqual(puzzle);
+    }
+  });
+
+  it('does not read a two-digit hint count split before punctuation as one digit', () => {
+    const sent = buildShareUrl(BASE, { puzzle, difficulty: 'medium', ms: 225_000, hints: 23 });
+    for (const tail of ['3.', '3)', '3 ok?']) {
+      expect(readPastedShare(`Try this: ${sent.slice(0, -1)}\n${tail}`)).toEqual({ error: 'board' });
+    }
+  });
+
   it('treats "..." after a link like "…"', () => {
     const sent = buildShareUrl(BASE, { puzzle, difficulty: 'medium', ms: 225_000, hints: 13 });
     expect(readPastedShare(`${sent.slice(0, -1)}...`)).toEqual({ error: 'board' });
