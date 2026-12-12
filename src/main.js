@@ -145,6 +145,9 @@ function refresh() {
 // open, so entries wait until it closes. Selecting a cell still works, to try
 // out the highlighting.
 const drawerOpen = () => Boolean(document.querySelector('dialog.drawer[open]'));
+function closeDrawers() {
+  for (const drawer of document.querySelectorAll('dialog.drawer[open]')) drawer.close();
+}
 const canPlay = () => game.loaded && !game.completed && !ui.paused && !drawerOpen();
 
 function clearHint() {
@@ -341,6 +344,8 @@ function openNewDialog(note = '') {
   // With no puzzle to return to, the player has to pick a level.
   $('new-cancel').hidden = !game.loaded;
   if (winDialog.open) winDialog.close();
+  // A settings drawer holds the clock, so it closes before a new or restarted board.
+  closeDrawers();
   if (!newDialog.open) newDialog.showModal();
 }
 
@@ -484,7 +489,7 @@ function openSharedLink() {
   const shared = readShare(location.hash);
   if (!shared) return false;
   // A settings drawer holds the clock, so close it before a new board starts.
-  for (const drawer of document.querySelectorAll('dialog.drawer[open]')) drawer.close();
+  closeDrawers();
   // Take the board out of the address so a reload does not open it again.
   history.replaceState(null, '', location.pathname + location.search);
 
@@ -888,10 +893,7 @@ window.addEventListener('keydown', (event) => {
   // With a settings drawer open, only the arrow keys reach the board, to move
   // the selection, and only when the focus is outside the drawer (after a tap
   // on the board), so the drawer can still scroll with them.
-  if (drawerOpen() && key === 'Escape') {
-    for (const drawer of document.querySelectorAll('dialog.drawer[open]')) drawer.close();
-    return;
-  }
+  if (drawerOpen() && key === 'Escape') return closeDrawers();
   if (drawerOpen() && (!(key in ARROWS) || event.target.closest?.('dialog'))) return;
   const command = event.ctrlKey || event.metaKey;
 

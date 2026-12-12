@@ -88,13 +88,16 @@ describe('board shading', () => {
     expect(blocked.has(cell(4, 0))).toBe(true);
   });
 
-  it('shades nothing when one extra wrong copy joins a finished digit', () => {
-    const solved = [
-      [0, 0], [1, 3], [2, 6], [3, 1], [4, 4], [5, 7], [6, 2], [7, 5], [8, 8],
-    ].map(([r, c]) => [r, c, 4]);
-    const values = board([...solved, [0, 8, 4]]);
-    const { blocked } = shade(values, cell(4, 4));
-    expect(blocked.size).toBe(0);
+  it('keeps shading the open cell when wrong copies cover its row and column', () => {
+    // Eight 5s are right; row 8 still needs one at (8,8). Two wrong 5s, each
+    // clashing with a right one, reach row 8 and column 8 between them.
+    const right = [
+      [0, 0], [1, 3], [2, 6], [3, 1], [4, 4], [5, 7], [6, 2], [7, 5],
+    ].map(([r, c]) => [r, c, 5]);
+    const values = board([...right, [8, 6, 5], [3, 8, 5]]);
+    const { blocked } = shade(values, cell(0, 0));
+    expect(blocked.size).toBeGreaterThan(0);
+    expect(blocked.has(cell(8, 8))).toBe(false);
   });
 
   it('keeps shading when nine copies include a duplicate the player is not shown', () => {

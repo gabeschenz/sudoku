@@ -22,9 +22,9 @@ import { UNITS, boxOf, colOf, rowOf } from './sudoku.js';
  *   blocked - Set of cells the digit is ruled out of: the whole row and column
  *             of every correctly placed copy of it, plus the empty cells in
  *             that copy's box. The empty cells left out are the ones where the
- *             digit can still go. Empty once the digit's copies reach every
- *             row, column and box, so a finished digit does not tint the
- *             whole board.
+ *             digit can still go. Empty once the digit's copies that break
+ *             no rule reach every row, column and box, so a finished digit
+ *             does not tint the whole board.
  */
 export function boardShading({ values, selected, conflicts, hidden = false, crosshair = true, ruledOut = true }) {
   const line = new Set();
@@ -42,10 +42,11 @@ export function boardShading({ values, selected, conflicts, hidden = false, cros
 
   // Entries that break a rule are left out: one of them is wrong, and shading
   // from the wrong one would mark cells closed that are really still open.
-  const all = [];
-  for (let i = 0; i < 81; i++) if (values[i] === digit) all.push(i);
-  if (finished(all)) return { digit, line, blocked };
-  const copies = all.filter((i) => !conflicts.has(i));
+  const copies = [];
+  for (let i = 0; i < 81; i++) {
+    if (values[i] === digit && !conflicts.has(i)) copies.push(i);
+  }
+  if (finished(copies)) return { digit, line, blocked };
 
   for (const i of copies) {
     for (const cell of UNITS[rowOf(i)]) blocked.add(cell);
@@ -55,10 +56,10 @@ export function boardShading({ values, selected, conflicts, hidden = false, cros
   return { digit, line, blocked };
 }
 
-// A digit is finished once its copies, counting any that clash, reach every
-// row, column and box: there is nowhere left for it, so there is nothing to
-// shade. An extra wrong copy then does not tint the whole board, and nine
-// copies with a duplicate among them do not count as finished.
+// A digit is finished once its copies reach every row, column and box. With
+// Broken rules off, duplicates are not filtered out first, so nine copies with
+// a duplicate among them do not count as finished. Clashing copies never
+// count, so wrong entries cannot hide the cell where the digit still goes.
 function finished(copies) {
   const all = (f) => new Set(copies.map(f)).size === 9;
   return all(rowOf) && all(colOf) && all(boxOf);
