@@ -377,6 +377,8 @@ function onSolved() {
 const hintsText = (n) => `${n} ${n === 1 ? 'hint' : 'hints'}`;
 
 // On a board a friend shared, compare the finish with their time.
+// Shown whatever the Timer helper says: once the board is solved there is no
+// time pressure left, and comparing times is the point of a challenge.
 function showChallengeResult() {
   const challenge = game.challenge;
   $('win-their-row').hidden = !challenge;
@@ -481,6 +483,8 @@ function playShared(shared) {
 function openSharedLink() {
   const shared = readShare(location.hash);
   if (!shared) return false;
+  // A settings drawer holds the clock, so close it before a new board starts.
+  for (const drawer of document.querySelectorAll('dialog.drawer[open]')) drawer.close();
   // Take the board out of the address so a reload does not open it again.
   history.replaceState(null, '', location.pathname + location.search);
 
@@ -498,7 +502,7 @@ function openSharedLink() {
   // The same board, already under way: keep the progress, add the time to beat.
   if (game.isPuzzle(shared.puzzle) && !game.completed) {
     if (shared.challenge) game.challenge = shared.challenge;
-    ui.message = sharedMessage(shared);
+    ui.message = describeShare(shared);
     refresh();
     saveGame(game);
     return true;
@@ -603,7 +607,8 @@ for (const [id, label, about] of ASSISTS) {
     assists[id] = !assists[id];
     saveAssists(assists);
     // A time-to-beat message already showing goes with the clock.
-    if (id === 'timer' && !assists.timer && ui.message.startsWith('Time to beat')) ui.message = '';
+    const shownTime = game.challenge && ui.message.includes(formatTime(game.challenge.ms));
+    if (id === 'timer' && !assists.timer && shownTime) ui.message = '';
     game.tidyNotes = assists.tidyNotes;
     renderHelpers();
     refresh();
@@ -883,6 +888,10 @@ window.addEventListener('keydown', (event) => {
   // With a settings drawer open, only the arrow keys reach the board, to move
   // the selection, and only when the focus is outside the drawer (after a tap
   // on the board), so the drawer can still scroll with them.
+  if (drawerOpen() && key === 'Escape') {
+    for (const drawer of document.querySelectorAll('dialog.drawer[open]')) drawer.close();
+    return;
+  }
   if (drawerOpen() && (!(key in ARROWS) || event.target.closest?.('dialog'))) return;
   const command = event.ctrlKey || event.metaKey;
 

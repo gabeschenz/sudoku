@@ -153,6 +153,9 @@ export function resolveAppearance(settings, systemDark) {
   // toward the tile) instead, and only if neither fits does it stay the same as
   // the highlight.
   const readableOn = (c) => isSafe(c) && contrast(entry, c) >= 3.5 && contrast(note, c) >= 3;
+  // The conflict tile is told apart by its red hue, not its brightness, so it
+  // is left out here; checking it too would push the built-in schemes' cross
+  // back toward the tile.
   const distinct = (c) => contrast(c, line) >= 1.1 && contrast(c, same) >= 1.1;
   const further = (c) => contrast(c, base.tile) > contrast(line, base.tile);
   const stronger = [mix(line, same, 0.45), ...[0.15, 0.25, 0.35, 0.5].map((a) => mix(line, ink, a))];
