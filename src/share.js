@@ -173,9 +173,9 @@ function cutOrChanged(link, rest, wording) {
  */
 function endCut(link, after) {
   const hints = /&hints=([0-9]+)$/.exec(link)?.[1];
-  if (!hints) return /^\s*(?:…|\.{2,})/.test(after) && !link.includes('&time=');
+  if (!hints) return /^[ \t]*(?:…|\.{2,})/.test(after) && !link.includes('&time=');
   if (hints.length > 1 || hints === '0') return false;
-  if (/^\s*(?:…|\.{2,})/.test(after)) return true;
+  if (/^[ \t]*(?:…|\.{2,})/.test(after)) return true;
   // A line holding only a digit, which could be the rest of the count.
   const next = /^[ \t]*\r?\n[ \t>]*([0-9])[ \t]*(?:\r?\n|$)/.exec(after)?.[1];
   return next !== undefined && Number(hints + next) <= MAX_HINTS;
@@ -201,7 +201,10 @@ function wordingAgrees(link, wording) {
  * "board=" in their links too.
  */
 function isOurs(payload, text) {
-  return /(?:^|&)(?:level=|board=[0-9]{81}(?:&|$))/.test(payload) || text.includes(OUR_WORDING);
+  const level = /(?:^|&)level=([a-z]+)(?:&|$)/.exec(payload)?.[1];
+  return (
+    DIFFICULTIES.includes(level) || /(?:^|&)board=[0-9]{81}(?:&|$)/.test(payload) || text.includes(OUR_WORDING)
+  );
 }
 
 /** Whether the text holds one of our links cut off before its board. */
@@ -329,6 +332,9 @@ function trailingLink(line) {
 function readings(raw) {
   const unescaped = raw
     .replace(/&amp;/gi, '&')
+    // An escape that a line break split in two ("%2" then "6board") is
+    // put back together first.
+    .replace(/(%[0-9A-Fa-f]?)[ \t]*\r?\n[ \t>]*(?=[0-9A-Fa-f])/g, '$1')
     // Each run of escapes on its own, so a stray "100%" elsewhere does no harm.
     .replace(/(?:%[0-9A-Fa-f]{2})+/g, (run) => {
       try {
@@ -337,9 +343,6 @@ function readings(raw) {
         return run;
       }
     });
-  // A line is joined to the one before only when it carries on the link
-  // (more digits of the board, or more "name=value" parts), so a line such
-  // as "Sent from my phone" right after the link stays apart.
   return [...new Set([joinWrapped(raw), joinWrapped(unescaped)])];
 }
 
@@ -407,7 +410,8 @@ export function readPastedShare(text) {
       if (
         !link ||
         cutOrChanged(link, rest, wording) ||
-        (!rest && endCut(link, after)) ||
+        // Wording that agrees already vouches for the hint count.
+        (!rest && !wording && endCut(link, after)) ||
         !wordingAgrees(link, wording) ||
         !looksRight(link)
       ) {

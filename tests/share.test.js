@@ -291,6 +291,20 @@ describe('pasted challenges', () => {
     expect(readPastedShare(text).puzzle).toEqual(other);
   });
 
+  it('only looks for "…" on the link\'s own line, and trusts agreeing wording', () => {
+    const four = buildShareUrl(BASE, { puzzle, difficulty: 'medium', ms: 225_000, hints: 4 });
+    expect(readPastedShare(`${four}\n\n...and good luck!`).challenge).toEqual({ ms: 225_000, hints: 4 });
+    const three = buildShareUrl(BASE, { puzzle, difficulty: 'medium', ms: 225_000, hints: 3 });
+    const text = `${challengeText('3:45', 3)}\r\n${three}\r\n2\r\n`;
+    expect(readPastedShare(text).challenge).toEqual({ ms: 225_000, hints: 3 });
+  });
+
+  it('reads a wrapped Safe Links address broken inside an escape', () => {
+    const wrapped = `https://safelinks.example/?url=${encodeURIComponent(url)}&data=1`;
+    const at = wrapped.indexOf('%26board') + 2;
+    expect(readPastedShare(`${wrapped.slice(0, at)}\n${wrapped.slice(at)}`).puzzle).toEqual(puzzle);
+  });
+
   it('treats "..." after a link like "…"', () => {
     const sent = buildShareUrl(BASE, { puzzle, difficulty: 'medium', ms: 225_000, hints: 13 });
     expect(readPastedShare(`${sent.slice(0, -1)}...`)).toEqual({ error: 'board' });
@@ -310,6 +324,8 @@ describe('pasted challenges', () => {
 
   it('leaves alone another site\'s "#v=1&board=" link', () => {
     expect(readPastedShare('https://chess.example/#v=1&board=rnbqkbnr')).toBeNull();
+    expect(readPastedShare('https://game.example/#v=2&level=3&board=xyz')).toBeNull();
+    expect(readPastedShare('https://game.example/#v=1&level=3&board=xyz')).toBeNull();
   });
 
   it('calls a link of ours with no version damaged', () => {
