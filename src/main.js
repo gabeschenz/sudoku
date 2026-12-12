@@ -92,7 +92,9 @@ function refresh() {
     notes: game.notes,
     given: game.puzzle.map(Boolean),
     selected: ui.selected,
-    conflicts: game.conflicts(),
+    // With Broken rules off the board shows no sign of clashes at all, so the
+    // shading also treats every placed digit as placed, as the player sees it.
+    conflicts: assists.mistakes ? game.conflicts() : new Set(),
     hintCell: ui.hint && ui.hintStage === 'explain' ? ui.hint.cell : -1,
     hidden: ui.paused,
     tints: ui.hintArea ? new Map(ui.hintArea.map((cell) => [cell, 'line'])) : undefined,
@@ -550,6 +552,8 @@ $('menu-autonotes').addEventListener('click', () => {
   const filled = game.setAutoNotes(on);
   ui.message = filled ? 'Notes filled in for every empty cell. Undo takes them back out.' : '';
   renderAutoNotes();
+  // Auto-notes decides whether Tidy notes is forced on.
+  renderHelpers();
   refresh();
   if (filled) menuDialog.close();
 });
@@ -594,9 +598,9 @@ for (const [id, label, about] of ASSISTS) {
 function renderHelpers() {
   for (const button of $('helpers').children) {
     const on = assists[button.dataset.assist];
-    button.setAttribute('aria-pressed', String(on));
     // Auto-notes keeps notes current, which includes tidying them.
     const forced = button.dataset.assist === 'tidyNotes' && !on && game.autoNotes;
+    button.setAttribute('aria-pressed', String(on || forced));
     button.lastElementChild.textContent = forced ? 'On with auto-notes' : on ? 'On' : 'Off';
   }
 }
@@ -852,7 +856,8 @@ if (customParty) {
 const ARROWS = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] };
 
 window.addEventListener('keydown', (event) => {
-  if (document.querySelector('dialog[open]') || event.altKey) return;
+  // The settings drawers leave the board in play, keys included.
+  if (document.querySelector('dialog[open]:not(.drawer)') || event.altKey) return;
   const key = event.key;
   const command = event.ctrlKey || event.metaKey;
 

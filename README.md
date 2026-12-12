@@ -34,7 +34,8 @@ viewed straight-on so the grid stays square.
   the device.
 - **Helpers you can turn off** in Menu > Helpers, for players who want less
   help: the selected row and column, the shading of where a digit can't go,
-  matching-digit highlights, red marking of digits that clash, automatic note
+  matching-digit highlights, red marking of digits that clash (when off, the board gives no sign of
+  clashes at all), automatic note
   tidying (always on while auto-notes is on), the digits-left counts on the number pad, and the on-screen timer.
   All are on until you change them, and the choice is remembered on the
   device. A hidden timer keeps running, so play history and shared boards

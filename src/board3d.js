@@ -170,8 +170,6 @@ export class Board3D {
     for (let i = 0; i < 81; i++) {
       const tile = this.tiles[i];
       const isSelected = i === selected;
-      // Clashes still keep their cells out of the ruled-out shading above;
-      // the player's setting only decides whether they are marked in red.
       const isConflict = mistakes && conflicts.has(i);
 
       // Highest priority first.

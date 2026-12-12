@@ -88,11 +88,21 @@ describe('appearance', () => {
       { scheme: 'classic', custom: { same: SCHEMES.classic.colors.line } },
       { scheme: 'classic', custom: { same: '#ffffff' } },
       { scheme: 'midnight', custom: { same: SCHEMES.midnight.colors.tile } },
+      { scheme: 'contrast', custom: { line: '#3a6a0a' } },
     ];
+    // Plus a spread of custom highlight and matching-number colours.
+    let seed = 7;
+    const random = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+    const color = () => `#${[0, 0, 0].map(() => Math.floor(random() * 256).toString(16).padStart(2, '0')).join('')}`;
+    for (let i = 0; i < 300; i++) {
+      const scheme = SCHEME_ORDER[1 + (i % (SCHEME_ORDER.length - 1))];
+      cases.push({ scheme, custom: random() < 0.5 ? { line: color() } : { line: color(), same: color() } });
+    }
     for (const { scheme, custom } of cases) {
       const { palette: p } = resolveAppearance({ ...DEFAULT_SETTINGS, scheme, custom }, false);
       expect(contrast(p.cross, p.line)).toBeGreaterThanOrEqual(1.1);
       expect(contrast(p.cross, p.tile)).toBeGreaterThan(contrast(p.line, p.tile));
+      expect(contrast(p.ink, p.cross)).toBeGreaterThanOrEqual(4.5);
     }
   });
 });

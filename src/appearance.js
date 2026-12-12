@@ -123,24 +123,38 @@ export function resolveAppearance(settings, systemDark) {
   // digits is pulled toward the tile colour until it no longer does.
   const ink = readable(base.ink, [base.tile], 4.5);
   const tileIsLighter = luminance(base.tile) > luminance(ink);
+  const isSafe = (color) =>
+    luminance(color) > luminance(ink) === tileIsLighter && contrast(ink, color) >= 4.5;
   const safeSurface = (color) => {
     for (let amount = 0; amount < 1; amount += 0.1) {
       const candidate = mix(color, base.tile, amount);
-      const sameSide = luminance(candidate) > luminance(ink) === tileIsLighter;
-      if (sameSide && contrast(ink, candidate) >= 4.5) return candidate;
+      if (isSafe(candidate)) return candidate;
     }
     return base.tile;
   };
-  const line = safeSurface(base.line);
   const same = safeSurface(base.same);
-  // The selected row and column while a digit is selected: a step darker than
-  // the row and column highlight, which then marks where the digit is ruled out.
-  // Built from the matching-numbers colour; if a custom choice makes that no
-  // further from the tile than the highlight, step toward the digit colour
-  // instead, so the selected row and column still stand out.
-  const standsOut = (c) => contrast(c, line) >= 1.1 && contrast(c, base.tile) > contrast(line, base.tile);
-  let cross = safeSurface(mix(line, same, 0.45));
-  if (!standsOut(cross)) cross = safeSurface(mix(line, ink, 0.2));
+
+  // The selected row and column while a digit is selected: a step further from
+  // the tile than the row and column highlight, which then marks where the
+  // digit is ruled out. It comes from the matching-numbers colour, or failing
+  // that a step toward the digit colour. When a custom highlight leaves no room
+  // for that step before the digits get hard to read, the highlight itself is
+  // eased toward the tile until there is room.
+  const standsOut = (c, from) => contrast(c, from) >= 1.1 && contrast(c, base.tile) > contrast(from, base.tile);
+  const crossFor = (from) =>
+    [mix(from, same, 0.45), ...[0.15, 0.25, 0.35, 0.5].map((a) => mix(from, ink, a))].find(
+      (c) => isSafe(c) && standsOut(c, from),
+    );
+  const safeLine = safeSurface(base.line);
+  let line = safeLine;
+  let cross = crossFor(line);
+  for (let step = 1; !cross && step <= 10; step++) {
+    const eased = mix(safeLine, base.tile, step / 10);
+    const found = isSafe(eased) && crossFor(eased);
+    if (found) [line, cross] = [eased, found];
+  }
+  // Colours so extreme that nothing fits: keep the highlight, readable but flat.
+  cross ??= line;
   const tileGiven = safeSurface(mix(base.tile, darkTiles ? '#000000' : base.ink, darkTiles ? 0.18 : 0.07));
   const conflict = safeSurface(mix(base.tile, darkTiles ? '#ff4d5e' : '#e5484d', darkTiles ? 0.3 : 0.25));
   const hint = safeSurface(darkTiles ? '#6e5512' : '#ffd65c');
