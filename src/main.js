@@ -11,6 +11,7 @@ import {
   resolveAppearance,
   saveAppearance,
 } from './appearance.js';
+import { ASSISTS, loadAssists, saveAssists } from './assists.js';
 import { Board3D } from './board3d.js';
 import { Game, loadGame, saveGame } from './game.js';
 import { clearHistory, loadHistory, recordWin, summarize } from './history.js';
@@ -28,6 +29,9 @@ const LEVEL_INFO = {
 };
 
 const game = new Game();
+// Helpers the player can switch off in Menu > Helpers; all on by default.
+const assists = loadAssists();
+game.tidyNotes = assists.tidyNotes;
 const board = new Board3D($('board'), { onSelect: selectCell });
 
 const ui = {
@@ -88,14 +92,23 @@ function refresh() {
     notes: game.notes,
     given: game.puzzle.map(Boolean),
     selected: ui.selected,
-    conflicts: game.conflicts(),
+    // With Broken rules off the board shows no sign of clashes at all, so the
+    // shading also treats every placed digit as placed, as the player sees it.
+    conflicts: assists.mistakes ? game.conflicts() : new Set(),
     hintCell: ui.hint && ui.hintStage === 'explain' ? ui.hint.cell : -1,
     hidden: ui.paused,
     tints: ui.hintArea ? new Map(ui.hintArea.map((cell) => [cell, 'line'])) : undefined,
+    assists,
   });
 
   const left = game.remainingCounts();
   for (let d = 1; d <= 9; d++) {
+    if (!assists.counts) {
+      padButtons[d].classList.remove('done');
+      padButtons[d].lastElementChild.textContent = '';
+      padButtons[d].setAttribute('aria-label', String(d));
+      continue;
+    }
     padButtons[d].classList.toggle('done', left[d] <= 0);
     padButtons[d].lastElementChild.textContent = left[d] > 0 ? `${left[d]} left` : 'done';
     padButtons[d].setAttribute('aria-label', `${d}, ${Math.max(left[d], 0)} left`);
@@ -112,10 +125,13 @@ function refresh() {
 
   $('difficulty').textContent = game.loaded ? LEVEL_INFO[game.difficulty].label : '';
   const target = game.loaded ? game.challenge : null;
-  $('target').hidden = !target;
+  // The time to beat goes with the on-screen timer.
+  $('target').hidden = !target || !assists.timer;
   $('target-time').textContent = target ? formatTime(target.ms) : '';
   $('target').setAttribute('aria-label', target ? `Time to beat: ${formatTime(target.ms)}` : '');
   $('timer').textContent = formatTime(game.elapsedMs);
+  // A hidden clock keeps running, for play history and shared boards.
+  $('timer').hidden = !assists.timer;
   $('paused').hidden = !ui.paused;
   $('pause').setAttribute('aria-label', ui.paused ? 'Resume game' : 'Pause game');
   $('pause-icon').setAttribute('d', ui.paused ? 'M8 5v14l11-7z' : 'M7 5h3v14H7zM14 5h3v14h-3z');
@@ -124,6 +140,13 @@ function refresh() {
 
 // --- player actions ----------------------------------------------------------
 
+// The settings drawers (Helpers, Appearance) are not modal: the board stays in
+// play and the clock keeps running while one is open, so a drawer is never a
+// pause that still shows the board. That keeps shared-board times fair.
+const drawerOpen = () => Boolean(document.querySelector('dialog.drawer[open]'));
+function closeDrawers() {
+  for (const drawer of document.querySelectorAll('dialog.drawer[open]')) drawer.close();
+}
 const canPlay = () => game.loaded && !game.completed && !ui.paused;
 
 function clearHint() {
@@ -320,6 +343,7 @@ function openNewDialog(note = '') {
   // With no puzzle to return to, the player has to pick a level.
   $('new-cancel').hidden = !game.loaded;
   if (winDialog.open) winDialog.close();
+  closeDrawers();
   if (!newDialog.open) newDialog.showModal();
 }
 
@@ -356,6 +380,8 @@ function onSolved() {
 const hintsText = (n) => `${n} ${n === 1 ? 'hint' : 'hints'}`;
 
 // On a board a friend shared, compare the finish with their time.
+// Shown whatever the Timer helper says: once the board is solved there is no
+// time pressure left, and comparing times is the point of a challenge.
 function showChallengeResult() {
   const challenge = game.challenge;
   $('win-their-row').hidden = !challenge;
@@ -433,14 +459,22 @@ function describeShare({ difficulty, challenge }) {
   const level = LEVEL_INFO[difficulty].label;
   if (!challenge) return `Someone sent you this ${level} board.`;
   const help = challenge.hints ? ` with ${hintsText(challenge.hints)}` : '';
+  // With the Timer helper off, the friend's time stays out of view, like the clock.
+  if (!assists.timer) return `A friend finished this ${level} board${help}. Can you beat their time?`;
   return `A friend finished this ${level} board in ${formatTime(challenge.ms)}${help}. Can you beat it?`;
+}
+
+// What to say once a shared board is in play. With the Timer helper off, the
+// friend's time stays out of view, like the clock.
+function sharedMessage(shared) {
+  if (!shared.challenge) return 'Here is the board you were sent.';
+  if (!assists.timer) return 'A friend sent you this board. Can you beat their time?';
+  return `Time to beat: ${formatTime(shared.challenge.ms)}. The clock is running.`;
 }
 
 function playShared(shared) {
   game.startShared(shared);
-  ui.message = shared.challenge
-    ? `Time to beat: ${formatTime(shared.challenge.ms)}. The clock is running.`
-    : 'Here is the board you were sent.';
+  ui.message = sharedMessage(shared);
   refresh();
 }
 
@@ -452,6 +486,7 @@ function playShared(shared) {
 function openSharedLink() {
   const shared = readShare(location.hash);
   if (!shared) return false;
+  closeDrawers();
   // Take the board out of the address so a reload does not open it again.
   history.replaceState(null, '', location.pathname + location.search);
 
@@ -537,6 +572,8 @@ $('menu-autonotes').addEventListener('click', () => {
   const filled = game.setAutoNotes(on);
   ui.message = filled ? 'Notes filled in for every empty cell. Undo takes them back out.' : '';
   renderAutoNotes();
+  // Auto-notes decides whether Tidy notes is forced on.
+  renderHelpers();
   refresh();
   if (filled) menuDialog.close();
 });
@@ -550,6 +587,57 @@ $('menu').addEventListener('click', () => {
   menuDialog.showModal();
 });
 $('menu-close').addEventListener('click', () => menuDialog.close());
+
+// --- helpers -----------------------------------------------------------------
+
+const helpersDialog = $('helpers-dialog');
+
+for (const [id, label, about] of ASSISTS) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.dataset.assist = id;
+  const text = document.createElement('span');
+  const name = document.createElement('b');
+  name.textContent = label;
+  const detail = document.createElement('small');
+  detail.textContent = about;
+  text.append(name, detail);
+  const state = document.createElement('small');
+  state.className = 'state';
+  button.append(text, state);
+  button.addEventListener('click', () => {
+    assists[id] = !assists[id];
+    saveAssists(assists);
+    // A time-to-beat message already showing goes with the clock.
+    const shownTime = game.challenge && ui.message.includes(formatTime(game.challenge.ms));
+    if (id === 'timer' && !assists.timer && shownTime) ui.message = sharedMessage({ challenge: game.challenge });
+    game.tidyNotes = assists.tidyNotes;
+    renderHelpers();
+    refresh();
+  });
+  $('helpers').append(button);
+}
+
+function renderHelpers() {
+  for (const button of $('helpers').children) {
+    const on = assists[button.dataset.assist];
+    // Auto-notes keeps notes current, which includes tidying them, so the
+    // button is locked on until auto-notes is turned off.
+    const forced = button.dataset.assist === 'tidyNotes' && game.autoNotes;
+    button.disabled = forced;
+    button.setAttribute('aria-pressed', String(on || forced));
+    button.lastElementChild.textContent = forced ? 'On with auto-notes' : on ? 'On' : 'Off';
+  }
+}
+
+$('menu-helpers').addEventListener('click', () => {
+  menuDialog.close();
+  appearanceDialog.close();
+  renderHelpers();
+  // Not modal: the board stays visible, so each change shows straight away.
+  helpersDialog.show();
+});
+$('helpers-close').addEventListener('click', () => helpersDialog.close());
 
 $('menu-install').addEventListener('click', async () => {
   if (installPrompt) {
@@ -703,8 +791,9 @@ for (const [id, font] of Object.entries(FONTS)) {
 $('colors-reset').addEventListener('click', () => changeAppearance({ custom: {} }));
 $('menu-appearance').addEventListener('click', () => {
   menuDialog.close();
+  helpersDialog.close();
   renderAppearance();
-  // Not modal: the board stays visible and usable while colours change.
+  // Not modal: the board stays visible while colours change.
   appearanceDialog.show();
 });
 $('appearance-close').addEventListener('click', () => appearanceDialog.close());
@@ -792,8 +881,18 @@ if (customParty) {
 const ARROWS = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] };
 
 window.addEventListener('keydown', (event) => {
-  if (document.querySelector('dialog[open]') || event.altKey) return;
+  if (document.querySelector('dialog[open]:not(.drawer)') || event.altKey) return;
   const key = event.key;
+  // Escape closes a settings drawer. While the focus is inside one, its fields
+  // and the arrow keys (for scrolling) stay with the drawer; digits and the
+  // other game keys still play.
+  const inDrawer = event.target.closest?.('dialog.drawer');
+  if (drawerOpen() && key === 'Escape') {
+    closeDrawers();
+    if (inDrawer) $('menu').focus();
+    return;
+  }
+  if (inDrawer && (key in ARROWS || event.target.matches('input, select, textarea'))) return;
   const command = event.ctrlKey || event.metaKey;
 
   if (command) {
@@ -843,7 +942,7 @@ setInterval(() => {
   const delta = now - lastTick;
   lastTick = now;
   // The clock only runs while the puzzle is on screen and in play.
-  if (!canPlay() || document.hidden || document.querySelector('dialog[open]')) return;
+  if (!canPlay() || document.hidden || document.querySelector('dialog[open]:not(.drawer)')) return;
   game.elapsedMs += Math.min(delta, 1000);
   $('timer').textContent = formatTime(game.elapsedMs);
   sinceSave += delta;

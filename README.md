@@ -15,14 +15,15 @@ viewed straight-on so the grid stays square.
   cell and explains why; pressing again fills it in. On Hard and Expert the
   first press is only a nudge (what to look for and where).
 - **Highlighting** of the selected cell's row and column, and of every cell
-  holding the same digit. When the selected cell holds a digit, the empty
-  cells that digit is ruled out of (by its row, column or box) are lightly
-  shaded, so the cells where it can still go stand out. Digits that break a
-  rule turn red and are left out of that shading.
+  holding the same digit. When the selected cell holds a digit, the rows and
+  columns of every copy of it are shaded, along with the empty cells in their
+  boxes, so the cells where it can still go stand out; the selected row and
+  column are a shade stronger. Digits that break a rule turn red and are left
+  out of that shading, unless Broken rules is turned off in Helpers.
 - **Unlimited undo and redo**, kept even if you close the page.
-- **Pencil notes**, tidied up automatically as you place digits. An optional
-  auto-notes mode pencils every possible digit into every empty cell and
-  keeps the notes current.
+- **Pencil notes**, tidied up automatically as you place digits (this can be
+  turned off in Helpers). An optional auto-notes mode pencils every possible
+  digit into every empty cell and keeps the notes current.
 - **Tutorial** with ten illustrated lessons, from the rules to the X-Wing.
 - **Challenge a friend**: after you solve a board, send it with your time,
   for example "I finished this board in 3:45. How fast can you finish it?".
@@ -31,6 +32,17 @@ viewed straight-on so the grid stays square.
   [Sharing a board](#sharing-a-board).
 - **Play history**: wins, best time, and average time per level, stored on
   the device.
+- **Helpers you can turn off** in Menu > Helpers, for players who want less
+  help: the selected row and column, the shading of where a digit can't go,
+  matching-digit highlights, red marking of digits that clash (with it off,
+  the board gives no sign of clashes at all), automatic note tidying (always
+  on while auto-notes is on), the digits-left counts on the number pad, and
+  the on-screen timer (and a friend's time to beat). All are on until you
+  change them, and the choice is remembered on the device. A hidden timer
+  keeps running, so play history and shared boards still get a time (shown
+  on the win screen), and turning a helper off never changes the hint count.
+  Helpers and Appearance leave the board in play while they are open, so each
+  change shows straight away, and the clock keeps running. Escape closes them.
 - **Appearance settings**: eight color schemes, custom colors, and six fonts.
   Digit colors are corrected automatically if a custom choice would make
   them unreadable.
@@ -112,6 +124,7 @@ Dependabot proposes updates weekly.
 | `src/game.js` | Game state, moves, undo/redo, saving |
 | `src/board3d.js` | three.js board rendering and animation |
 | `src/appearance.js` | Color schemes, fonts, and the readability guard |
+| `src/assists.js` | Helper settings (Menu > Helpers): which helpers are on |
 | `src/tutorial.js` | Tutorial lessons (examples in `src/tutorial-data.js`) |
 | `src/history.js` | Play history |
 | `src/share.js` | Share links: building them, checking them, comparing times |

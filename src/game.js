@@ -22,6 +22,9 @@ export class Game {
     this.completed = false;
     // Player preference: keep every empty cell's notes filled in automatically.
     this.autoNotes = false;
+    // Player preference: remove a placed digit from the notes of related cells.
+    // Auto-notes keeps notes current either way.
+    this.tidyNotes = true;
     // For a board a friend shared: their result, { ms, hints }, or null.
     this.challenge = null;
   }
@@ -210,19 +213,21 @@ export class Game {
 
   /**
    * Note changes in related cells when cell `i` goes from its current value
-   * to `d` (0 to clear): `d` stops being a candidate, and with auto-notes on
-   * the digit that was removed becomes a candidate again where it fits.
+   * to `d` (0 to clear): `d` stops being a candidate (unless the player has
+   * turned note tidying off and auto-notes is off too), and with auto-notes
+   * on the digit that was removed becomes a candidate again where it fits.
    */
   peerNoteChanges(i, d) {
     const old = this.values[i];
     const next = this.values.slice();
     next[i] = d;
     const restore = this.autoNotes && old ? computeCandidates(next) : null;
+    const tidy = this.tidyNotes || this.autoNotes;
     const changes = [];
     for (const p of PEERS[i]) {
       if (this.values[p]) continue;
       let notes = this.notes[p];
-      if (d) notes &= ~bit(d);
+      if (d && tidy) notes &= ~bit(d);
       if (restore) notes |= restore[p] & bit(old);
       if (notes !== this.notes[p]) changes.push(this.change(p, 0, notes));
     }
@@ -233,7 +238,7 @@ export class Game {
   setValue(i, d) {
     if (this.isGiven(i)) return false;
     if (this.values[i] === d) return this.erase(i);
-    // Tidy up: the digit can no longer be a candidate in related cells.
+    // Tidy up (unless turned off): the digit can no longer be a candidate in related cells.
     const { changes } = this.peerNoteChanges(i, d);
     return this.commit([this.change(i, d, 0), ...changes], { placed: i });
   }
@@ -287,17 +292,17 @@ export class Game {
 
 const STORAGE_KEY = 'sudoku.save.v1';
 
-export function saveGame(game, storage = globalThis.localStorage) {
+export function saveGame(game, storage) {
   try {
-    if (game.loaded) storage.setItem(STORAGE_KEY, JSON.stringify(game.serialize()));
+    if (game.loaded) (storage ?? globalThis.localStorage).setItem(STORAGE_KEY, JSON.stringify(game.serialize()));
   } catch {
     // Storage can be full or blocked (private browsing); the game still works.
   }
 }
 
-export function loadGame(game, storage = globalThis.localStorage) {
+export function loadGame(game, storage) {
   try {
-    return game.restore(JSON.parse(storage.getItem(STORAGE_KEY)));
+    return game.restore(JSON.parse((storage ?? globalThis.localStorage).getItem(STORAGE_KEY)));
   } catch {
     return false;
   }

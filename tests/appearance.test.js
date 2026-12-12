@@ -13,10 +13,10 @@ import {
 
 /** Every pairing of digit colour and tile colour that can appear on the board. */
 function expectReadable({ palette: p }) {
-  for (const bg of [p.tile, p.tileGiven, p.line, p.same, p.hint, p.conflict]) {
+  for (const bg of [p.tile, p.tileGiven, p.line, p.cross, p.same, p.hint, p.conflict]) {
     expect(contrast(p.ink, bg)).toBeGreaterThanOrEqual(4.5);
   }
-  for (const bg of [p.tile, p.line, p.blocked, p.same, p.hint]) {
+  for (const bg of [p.tile, p.line, p.cross, p.same, p.hint]) {
     expect(contrast(p.entry, bg)).toBeGreaterThanOrEqual(3.5);
     expect(contrast(p.note, bg)).toBeGreaterThanOrEqual(3);
   }
@@ -81,4 +81,47 @@ describe('appearance', () => {
     for (const id of SCHEME_ORDER.slice(1)) expect(SCHEMES[id].name).toBeTruthy();
     for (const font of Object.values(FONTS)) expect(font.stack).toMatch(/(sans-serif|serif|monospace|cursive)$/);
   });
+
+  it('keeps the selected row and column distinct from the highlight, even with custom colours', () => {
+    const cases = [
+      ...SCHEME_ORDER.slice(1).map((scheme) => ({ scheme, custom: {} })),
+      { scheme: 'classic', custom: { same: SCHEMES.classic.colors.line } },
+      { scheme: 'classic', custom: { same: '#ffffff' } },
+      { scheme: 'midnight', custom: { same: SCHEMES.midnight.colors.tile } },
+      { scheme: 'contrast', custom: { line: '#3a6a0a' } },
+    ];
+    // Plus a spread of custom highlight and matching-number colours.
+    let seed = 7;
+    const random = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+    const color = () => `#${[0, 0, 0].map(() => Math.floor(random() * 256).toString(16).padStart(2, '0')).join('')}`;
+    for (let i = 0; i < 300; i++) {
+      const scheme = SCHEME_ORDER[1 + (i % (SCHEME_ORDER.length - 1))];
+      cases.push({ scheme, custom: random() < 0.5 ? { line: color() } : { line: color(), same: color() } });
+    }
+    for (const { scheme, custom } of cases) {
+      const { palette: p } = resolveAppearance({ ...DEFAULT_SETTINGS, scheme, custom }, false);
+      expect(contrast(p.cross, p.line)).toBeGreaterThanOrEqual(1.1);
+      if (p.cross !== p.line) {
+        expect(contrast(p.cross, p.same)).toBeGreaterThanOrEqual(1.1);
+        expect(contrast(p.cross, p.tile)).toBeGreaterThanOrEqual(1.1);
+      }
+      expect(contrast(p.ink, p.cross)).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(p.entry, p.cross)).toBeGreaterThanOrEqual(3.5);
+      expect(contrast(p.note, p.cross)).toBeGreaterThanOrEqual(3);
+    }
+    // The built-in schemes always use the stronger step.
+    for (const scheme of SCHEME_ORDER.slice(1)) {
+      const { palette: p } = resolveAppearance({ ...DEFAULT_SETTINGS, scheme }, false);
+      expect(contrast(p.cross, p.tile)).toBeGreaterThan(contrast(p.line, p.tile));
+    }
+  });
+
+  it('never changes the colours a player picked to make room for the selected row and column', () => {
+    // A custom highlight that the board could use before the shading change.
+    const { palette, adjusted } = resolveAppearance({ ...DEFAULT_SETTINGS, scheme: 'classic', custom: { line: '#a3c1f5' } }, false);
+    expect(palette.line).toBe('#a3c1f5');
+    expect(palette.entry).toBe(SCHEMES.classic.colors.entry);
+    expect(adjusted).toBe(false);
+  });
 });
+

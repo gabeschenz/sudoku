@@ -123,27 +123,47 @@ export function resolveAppearance(settings, systemDark) {
   // digits is pulled toward the tile colour until it no longer does.
   const ink = readable(base.ink, [base.tile], 4.5);
   const tileIsLighter = luminance(base.tile) > luminance(ink);
+  const isSafe = (color) =>
+    luminance(color) > luminance(ink) === tileIsLighter && contrast(ink, color) >= 4.5;
   const safeSurface = (color) => {
     for (let amount = 0; amount < 1; amount += 0.1) {
       const candidate = mix(color, base.tile, amount);
-      const sameSide = luminance(candidate) > luminance(ink) === tileIsLighter;
-      if (sameSide && contrast(ink, candidate) >= 4.5) return candidate;
+      if (isSafe(candidate)) return candidate;
     }
     return base.tile;
   };
-  const line = safeSurface(base.line);
   const same = safeSurface(base.same);
-  // Empty cells the selected digit is ruled out of: halfway between the tile
-  // and the row and column highlight, so the selected row and column still
-  // stand out from them.
-  const blocked = safeSurface(mix(base.tile, line, 0.5));
+
+  const line = safeSurface(base.line);
   const tileGiven = safeSurface(mix(base.tile, darkTiles ? '#000000' : base.ink, darkTiles ? 0.18 : 0.07));
   const conflict = safeSurface(mix(base.tile, darkTiles ? '#ff4d5e' : '#e5484d', darkTiles ? 0.3 : 0.25));
   const hint = safeSurface(darkTiles ? '#6e5512' : '#ffd65c');
 
   // The player's digits never sit on a given tile.
-  const surfaces = [base.tile, line, blocked, same, hint];
+  const surfaces = [base.tile, line, same, hint];
   const entry = readable(base.entry, surfaces, 3.5);
+  const note = readable(mix(ink, base.tile, 0.3), surfaces, 3);
+
+  // The selected row and column while a digit is selected: a step further from
+  // the tile than the row and column highlight, which then marks where the
+  // digit is ruled out. It comes from the matching-numbers colour, or failing
+  // that a step toward the digit colour. It never changes the player's other
+  // colours, so when a custom highlight leaves no room for a stronger step
+  // while keeping every digit and note readable, it takes a softer step (back
+  // toward the tile) instead, and only if neither fits does it stay the same as
+  // the highlight.
+  const readableOn = (c) => isSafe(c) && contrast(entry, c) >= 3.5 && contrast(note, c) >= 3;
+  // The conflict tile is told apart by its red hue, not its brightness, so it
+  // is left out here; checking it too would push the built-in schemes' cross
+  // back toward the tile.
+  const distinct = (c) => contrast(c, line) >= 1.1 && contrast(c, same) >= 1.1;
+  const further = (c) => contrast(c, base.tile) > contrast(line, base.tile);
+  const stronger = [mix(line, same, 0.45), ...[0.15, 0.25, 0.35, 0.5].map((a) => mix(line, ink, a))];
+  const softer = [0.35, 0.5, 0.65, 0.8].map((a) => mix(line, base.tile, a));
+  const cross =
+    stronger.find((c) => readableOn(c) && distinct(c) && further(c)) ??
+    softer.find((c) => readableOn(c) && distinct(c) && contrast(c, base.tile) >= 1.1) ??
+    line;
   const selectedInk = readable(base.tile, [base.selected], 4.5);
 
   const pageDark = luminance(base.page) < 0.3;
@@ -156,7 +176,7 @@ export function resolveAppearance(settings, systemDark) {
       tile: base.tile,
       tileGiven,
       line,
-      blocked,
+      cross,
       same,
       selected: base.selected,
       conflict,
@@ -165,7 +185,7 @@ export function resolveAppearance(settings, systemDark) {
       entry,
       selectedInk,
       conflictInk: readable(darkTiles ? '#ff8a8a' : '#d42a2a', [base.tile, conflict], 3.5),
-      note: readable(mix(ink, base.tile, 0.3), surfaces, 3),
+      note,
     },
     page: {
       background: base.page,
@@ -194,17 +214,17 @@ export function sanitizeSettings(data) {
   return settings;
 }
 
-export function loadAppearance(storage = globalThis.localStorage) {
+export function loadAppearance(storage) {
   try {
-    return sanitizeSettings(JSON.parse(storage.getItem(KEY)));
+    return sanitizeSettings(JSON.parse((storage ?? globalThis.localStorage).getItem(KEY)));
   } catch {
     return sanitizeSettings(null);
   }
 }
 
-export function saveAppearance(settings, storage = globalThis.localStorage) {
+export function saveAppearance(settings, storage) {
   try {
-    storage.setItem(KEY, JSON.stringify(settings));
+    (storage ?? globalThis.localStorage).setItem(KEY, JSON.stringify(settings));
   } catch {
     // The look still applies for this visit; it just is not remembered.
   }
