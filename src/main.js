@@ -517,54 +517,70 @@ function showPasteError(text) {
   $('paste-error').hidden = !text;
 }
 
-/** Plays the board in `text` if there is one; otherwise says what is wrong. */
-function playPasted(text) {
-  const shared = readPastedShare(text);
-  if (shared && !shared.error) {
-    if (pasteDialog.open) pasteDialog.close();
-    offerSharedBoard(shared);
-    return true;
-  }
-  showPasteError(
-    shared
-      ? DAMAGED_LINK
-      : 'There is no challenge link in that text. Copy the whole message or link your friend sent, then paste it again.',
-  );
-  return false;
+const NO_LINK = 'There is no challenge link in that text. Copy the whole message or link your friend sent, then paste it again.';
+
+/** Under the box, says which board the pasted text holds, before it is played. */
+function showPasteFound() {
+  const shared = readPastedShare($('paste-text').value);
+  const found = shared && !shared.error ? describeShare(shared) : '';
+  $('paste-found').textContent = found;
+  $('paste-found').hidden = !found;
+  if (found) showPasteError('');
+  return shared;
 }
+
+/** Plays the board in the box if there is one; otherwise says what is wrong. */
+function playPasted() {
+  const shared = showPasteFound();
+  if (shared && !shared.error) {
+    pasteDialog.close();
+    offerSharedBoard(shared);
+    return;
+  }
+  showPasteError(shared ? DAMAGED_LINK : NO_LINK);
+}
+
+// Each opening of the box gets a number, so a clipboard answer that arrives
+// after the box was closed or reopened is ignored.
+let pasteRequest = 0;
 
 function openPaste() {
   for (const dialog of [menuDialog, newDialog]) if (dialog.open) dialog.close();
   $('paste-text').value = '';
   showPasteError('');
+  showPasteFound();
   // Open the box first: it stops the clock while the phone asks about the
   // clipboard, and it is where the player pastes if that is refused.
   pasteDialog.showModal();
+  const request = ++pasteRequest;
   // Reading the clipboard needs the player's say-so: iPhone shows a small
-  // Paste button first. If it is refused or holds no board, the box stays.
+  // Paste button first. A board found there is put in the box and described,
+  // and the player starts it with "Play this board", so an old link left on
+  // the clipboard never replaces anything by surprise.
   navigator.clipboard?.readText?.().then(
     (text) => {
+      if (request !== pasteRequest || !pasteDialog.open || $('paste-text').value) return;
       const shared = readPastedShare(text);
-      if (!shared || !pasteDialog.open) return;
-      if (shared.error) return showPasteError(DAMAGED_LINK);
-      // Most likely the player's own challenge, copied for sending. Leave the
-      // box open for the friend's message rather than restart their board.
-      if (game.isPuzzle(shared.puzzle)) {
-        return showPasteError('Your clipboard holds the board you already have. Paste the message your friend sent.');
-      }
-      pasteDialog.close();
-      offerSharedBoard(shared);
+      if (!shared) return;
+      $('paste-text').value = text.trim();
+      if (shared.error) showPasteError(DAMAGED_LINK);
+      else showPasteFound();
     },
     () => {},
   );
 }
 
+$('paste-text').addEventListener('input', () => {
+  showPasteError('');
+  showPasteFound();
+});
 $('menu-paste').addEventListener('click', openPaste);
 $('new-paste').addEventListener('click', openPaste);
-$('paste-open').addEventListener('click', () => playPasted($('paste-text').value));
+$('paste-open').addEventListener('click', playPasted);
 $('paste-cancel').addEventListener('click', () => pasteDialog.close());
 // With no puzzle to go back to, the player still has to pick one.
 pasteDialog.addEventListener('close', () => {
+  pasteRequest++;
   if (!game.loaded && !sharedDialog.open) openNewDialog();
 });
 

@@ -179,6 +179,16 @@ describe('pasted challenges', () => {
     expect(readPastedShare('board=5')).toBeNull();
   });
 
+  it('reports one of our links cut short before its board as damaged', () => {
+    const cut = url.slice(0, url.indexOf('board=') + 2);
+    expect(readPastedShare(`${challengeText('3:45')} ${cut}`)).toEqual({ error: 'board' });
+  });
+
+  it('reads a link whose "#" part an app re-encoded', () => {
+    const encoded = url.replace('level=medium', 'level%3Dmedium').replace('v=1', 'v=1');
+    expect(readPastedShare(encoded).puzzle).toEqual(puzzle);
+  });
+
   it('skips an unrelated "#board=" link to find ours later in the text', () => {
     expect(readPastedShare(`see https://trello.com/b/x#board=abc and ${url}`).puzzle).toEqual(puzzle);
   });

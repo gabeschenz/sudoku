@@ -98,9 +98,11 @@ to the installed app. On iPhone a home screen app never opens links, and it
 keeps its own saved games apart from Safari, so the friend uses **Paste a
 challenge** instead: copy the message (or just the link), open the app, and
 choose Menu > Paste a challenge, or "Got a challenge from a friend?" on the
-New game screen. The game reads the clipboard after the phone asks
-permission; if that is refused, or the clipboard holds something else, a box
-opens to paste into by hand. Pasted links get the same checks as tapped ones.
+New game screen. A box opens and, once the phone allows it, fills in from the
+clipboard and says which board it found; **Play this board** starts it. If the
+clipboard is refused or holds something else, paste into the box by hand.
+Once the link is found in the pasted text, the board gets the same checks as
+a tapped link.
 
 ## Security
 

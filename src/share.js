@@ -136,14 +136,16 @@ export function compareTimes(yourMs, theirMs) {
 // Text longer than this is not looked through at all (a whole copied page,
 // say). A real challenge message is a few hundred characters.
 const MAX_PASTE_LENGTH = 20_000;
-// Our links only ever use letters, digits, "=" and "&" after the "#". Matching
-// just those leaves out quotes, brackets and full stops that a message app
-// may put around or after the link.
-const PAYLOAD = '[A-Za-z0-9=&]*';
+// Our links only use letters, digits, "=" and "&" after the "#" (plus "%" and
+// "+" if an app re-encodes them; readShare decodes those as a tapped link
+// would). Matching just those leaves out quotes, brackets and full stops that
+// a message app may put around or after the link.
+const PAYLOAD = '[A-Za-z0-9=&%+]*';
 const IN_LINK = new RegExp(`#(${PAYLOAD}\\bboard=${PAYLOAD})`, 'g');
 const BARE = new RegExp(`^${PAYLOAD}\\bboard=${PAYLOAD}$`);
 // Only text that names our version is treated as a share; other sites use
 // "board=" too.
+const CUT_SHORT = /#v=\d+&level=/;
 const isOurs = (payload) => /(^|&)v=/.test(payload);
 
 /**
@@ -163,5 +165,7 @@ export function readPastedShare(text) {
   }
   // The bare "v=1&level=...&board=..." part on its own.
   if (BARE.test(pasted) && isOurs(pasted)) return readShare(pasted);
+  // One of our links cut short before its board.
+  if (CUT_SHORT.test(pasted)) return { error: 'board' };
   return null;
 }
