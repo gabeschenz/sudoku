@@ -41,8 +41,8 @@ viewed straight-on so the grid stays square.
   change them, and the choice is remembered on the device. A hidden timer
   keeps running, so play history and shared boards still get a time (shown
   on the win screen), and turning a helper off never changes the hint count.
-  While Helpers or Appearance is open, the clock stops and entries wait, but
-  you can still select cells to see the highlighting. Escape closes them.
+  Helpers and Appearance leave the board in play while they are open, so each
+  change shows straight away, and the clock keeps running. Escape closes them.
 - **Appearance settings**: eight color schemes, custom colors, and six fonts.
   Digit colors are corrected automatically if a custom choice would make
   them unreadable.

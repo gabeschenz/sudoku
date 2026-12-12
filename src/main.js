@@ -101,10 +101,8 @@ function refresh() {
     assists,
   });
 
-  const locked = !canPlay();
   const left = game.remainingCounts();
   for (let d = 1; d <= 9; d++) {
-    padButtons[d].disabled = locked;
     if (!assists.counts) {
       padButtons[d].classList.remove('done');
       padButtons[d].lastElementChild.textContent = '';
@@ -117,6 +115,7 @@ function refresh() {
   }
   $('pad').classList.toggle('notes', ui.notesMode);
 
+  const locked = !game.loaded || game.completed || ui.paused;
   $('undo').disabled = locked || !game.canUndo;
   $('redo').disabled = locked || !game.canRedo;
   $('erase').disabled = locked;
@@ -141,14 +140,14 @@ function refresh() {
 
 // --- player actions ----------------------------------------------------------
 
-// A settings drawer covers the number pad, and the clock stops while one is
-// open, so entries wait until it closes. Selecting a cell still works, to try
-// out the highlighting.
+// The settings drawers (Helpers, Appearance) are not modal: the board stays in
+// play and the clock keeps running while one is open, so a drawer is never a
+// pause that still shows the board. That keeps shared-board times fair.
 const drawerOpen = () => Boolean(document.querySelector('dialog.drawer[open]'));
 function closeDrawers() {
   for (const drawer of document.querySelectorAll('dialog.drawer[open]')) drawer.close();
 }
-const canPlay = () => game.loaded && !game.completed && !ui.paused && !drawerOpen();
+const canPlay = () => game.loaded && !game.completed && !ui.paused;
 
 function clearHint() {
   ui.hint = null;
@@ -344,7 +343,6 @@ function openNewDialog(note = '') {
   // With no puzzle to return to, the player has to pick a level.
   $('new-cancel').hidden = !game.loaded;
   if (winDialog.open) winDialog.close();
-  // A settings drawer holds the clock, so it closes before a new or restarted board.
   closeDrawers();
   if (!newDialog.open) newDialog.showModal();
 }
@@ -488,7 +486,6 @@ function playShared(shared) {
 function openSharedLink() {
   const shared = readShare(location.hash);
   if (!shared) return false;
-  // A settings drawer holds the clock, so close it before a new board starts.
   closeDrawers();
   // Take the board out of the address so a reload does not open it again.
   history.replaceState(null, '', location.pathname + location.search);
@@ -639,10 +636,8 @@ $('menu-helpers').addEventListener('click', () => {
   renderHelpers();
   // Not modal: the board stays visible, so each change shows straight away.
   helpersDialog.show();
-  refresh();
 });
 $('helpers-close').addEventListener('click', () => helpersDialog.close());
-helpersDialog.addEventListener('close', () => refresh());
 
 $('menu-install').addEventListener('click', async () => {
   if (installPrompt) {
@@ -800,10 +795,8 @@ $('menu-appearance').addEventListener('click', () => {
   renderAppearance();
   // Not modal: the board stays visible while colours change.
   appearanceDialog.show();
-  refresh();
 });
 $('appearance-close').addEventListener('click', () => appearanceDialog.close());
-appearanceDialog.addEventListener('close', () => refresh());
 
 // --- tutorial ----------------------------------------------------------------
 
@@ -890,11 +883,15 @@ const ARROWS = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowR
 window.addEventListener('keydown', (event) => {
   if (document.querySelector('dialog[open]:not(.drawer)') || event.altKey) return;
   const key = event.key;
-  // With a settings drawer open, only the arrow keys reach the board, to move
-  // the selection, and only when the focus is outside the drawer (after a tap
-  // on the board), so the drawer can still scroll with them.
-  if (drawerOpen() && key === 'Escape') return closeDrawers();
-  if (drawerOpen() && (!(key in ARROWS) || event.target.closest?.('dialog'))) return;
+  // Escape closes a settings drawer. While the focus is inside one, keys stay
+  // with the drawer (its buttons, fields and scrolling); elsewhere they play.
+  if (drawerOpen() && key === 'Escape') {
+    const inDrawer = event.target.closest?.('dialog.drawer');
+    closeDrawers();
+    if (inDrawer) $('menu').focus();
+    return;
+  }
+  if (event.target.closest?.('dialog.drawer')) return;
   const command = event.ctrlKey || event.metaKey;
 
   if (command) {
@@ -944,7 +941,7 @@ setInterval(() => {
   const delta = now - lastTick;
   lastTick = now;
   // The clock only runs while the puzzle is on screen and in play.
-  if (!canPlay() || document.hidden || document.querySelector('dialog[open]')) return;
+  if (!canPlay() || document.hidden || document.querySelector('dialog[open]:not(.drawer)')) return;
   game.elapsedMs += Math.min(delta, 1000);
   $('timer').textContent = formatTime(game.elapsedMs);
   sinceSave += delta;

@@ -289,15 +289,6 @@ main {
   opacity: 0.35;
 }
 
-.pad button:disabled {
-  cursor: default;
-  opacity: 0.5;
-}
-
-.pad button.done:disabled {
-  opacity: 0.35;
-}
-
 .pad.notes button {
   background: var(--accent-soft);
   border-style: dashed;
@@ -305,7 +296,7 @@ main {
 }
 
 .actions button:active:not(:disabled),
-.pad button:active:not(:disabled) {
+.pad button:active {
   transform: scale(0.95);
 }
 
