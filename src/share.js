@@ -173,7 +173,9 @@ function cutOrChanged(link, rest, wording) {
  */
 function endCut(link, after) {
   const hints = /&hints=([0-9]+)$/.exec(link)?.[1];
-  if (!hints) return false;
+  // The game always sends a time to beat, so a link without one that ends
+  // in "…" was cut off before it.
+  if (!hints) return /^[ \t]*(?:…|\.{2,})/.test(after);
   if (hints.length > 1 || hints === '0') return false;
   if (/^[ \t]*(?:…|\.{2,})/.test(after)) return true;
   // A line holding only a digit, which could be the rest of the count.
@@ -355,7 +357,7 @@ export function readPastedShare(text) {
   const raw = String(text ?? '').trim();
   if (!raw) return null;
   if (raw.length > MAX_PASTE_LENGTH) {
-    const ours = /(?:#|%23|^[ \t>]*)v(?:=|%3D)[0-9]+(?:&|%26)(?:level|board)(?:=|%3D)/im;
+    const ours = /(?:#|%23|^[ \t>]*)v(?:=|%3D)[0-9]+(?:&amp;|&|%26)(?:level|board)(?:=|%3D)/im;
     return ours.test(raw) ? { error: 'paste-too-long' } : null;
   }
   const pasted = reading(raw);
@@ -365,9 +367,11 @@ export function readPastedShare(text) {
   // it goes. An older link is used in its place only if it has the same
   // board, so a damaged newest challenge never opens a different one.
   let damagedBoard = null;
-  const failed = (payload, error) => {
+  // A link only guessed to be ours (no version of ours in it) is reported
+  // but does not hold back an older link.
+  const failed = (payload, error, guessed = false) => {
     problem ??= { error };
-    damagedBoard ??= /(?:^|&)board=([0-9]*)/.exec(payload)?.[1] ?? '';
+    if (!guessed) damagedBoard ??= /(?:^|&)board=([0-9]*)/.exec(payload)?.[1] ?? '';
   };
   // Links in the order they appear, each with where it starts in the text:
   // in a "#..." part, or a line holding only the part after "#".
@@ -399,8 +403,11 @@ export function readPastedShare(text) {
     if (version !== VERSION) {
       // A newer version of ours may write its board another way, so its
       // time to beat also marks it as ours.
-      const ours = isOurs(payload, wording) || /(?:^|&)(?:time|hints)=/.test(payload);
-      if (ours) failed(payload, isNewerVersion(version) ? 'version' : 'board');
+      if (isNewerVersion(version)) {
+        if (isOurs(payload, wording) || /(?:^|&)(?:time|hints)=/.test(payload)) failed(payload, 'version');
+      } else if (isOurs(payload, wording)) {
+        failed(payload, 'board', true);
+      }
       continue;
     }
     // The link as buildShareUrl wrote it. Letters run onto its end (a lost

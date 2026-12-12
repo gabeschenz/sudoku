@@ -330,15 +330,25 @@ describe('pasted challenges', () => {
     expect(readPastedShare(text).puzzle).toEqual(puzzle);
   });
 
-  it('reads a link with no time to beat next to "…" or a line starting with "&"', () => {
+  it('reads a link with no time to beat next to a line starting with "&", but not before "…"', () => {
     const boardOnly = buildShareUrl(BASE, { puzzle, difficulty: 'medium' });
-    expect(readPastedShare(`${boardOnly}…`).puzzle).toEqual(puzzle);
     expect(readPastedShare(`${boardOnly}\n& see you`).puzzle).toEqual(puzzle);
+    // The game always sends a time, so this preview was cut before it.
+    expect(readPastedShare(`${boardOnly}…`)).toEqual({ error: 'board' });
+  });
+
+  it('keeps a good challenge when another site\'s board link follows it', () => {
+    const otherSudoku = `https://sudoku.example/#board=${'0'.repeat(80)}5&hints=1`;
+    for (const later of ['https://other.example/#board=abc&time=30', otherSudoku]) {
+      expect(readPastedShare(`${challengeText('3:45')} ${url}\n${later}`).puzzle).toEqual(puzzle);
+    }
   });
 
   it('asks for just the link only when a long paste holds one of ours', () => {
     expect(readPastedShare(`${'notes '.repeat(800)} https://docs.example/#v=2&page=3`)).toBeNull();
     expect(readPastedShare(`${'notes '.repeat(800)}\n${payload}`)).toEqual({ error: 'paste-too-long' });
+    const escaped = url.replaceAll('&', '&amp;');
+    expect(readPastedShare(`${'notes '.repeat(800)} ${escaped}`)).toEqual({ error: 'paste-too-long' });
   });
 
   it('treats "..." after a link like "…"', () => {
