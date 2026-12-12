@@ -142,6 +142,12 @@ describe('pasted challenges', () => {
     }
   });
 
+  it('finds the bare "#" part on a line of its own', () => {
+    expect(readPastedShare(`Beat this:\n${payload}`).puzzle).toEqual(puzzle);
+    const cut = payload.indexOf('board=') + 30;
+    expect(readPastedShare(`Beat this:\n${payload.slice(0, cut)}\n${payload.slice(cut)}`).puzzle).toEqual(puzzle);
+  });
+
   it('finds the board when the message is on several lines', () => {
     const shared = readPastedShare(`${challengeText('3:45')}\n\n${url}\nSent from my phone`);
     expect(shared.puzzle).toEqual(puzzle);
@@ -202,6 +208,7 @@ describe('pasted challenges', () => {
 
   it('says a link came from a newer version of the game', () => {
     expect(readPastedShare(url.replace('#v=1&', '#v=2&'))).toEqual({ error: 'version' });
+    expect(readPastedShare(url.replace('#v=1&level=', '#v=2&lvl='))).toEqual({ error: 'version' });
   });
 
   it('reads a link next to a stray "%" or with "&amp;" for "&"', () => {
@@ -238,12 +245,16 @@ describe('pasted challenges', () => {
     expect(readPastedShare(lines).puzzle).toEqual(puzzle);
   });
 
-  it('checks only a few of the links in one paste', () => {
-    const damaged = (n) => url.replace(/board=[0-9]+/, `board=${String(n).repeat(81)}`);
-    const text = `${url}\n${damaged(1)}\n${damaged(2)}\n${damaged(3)}`;
-    // The last three are checked (and fail); the good first one is never reached.
-    expect(readPastedShare(text)).toEqual({ error: 'board' });
-    expect(readPastedShare(`${url}\n${damaged(1)}`).puzzle).toEqual(puzzle);
+  it('solves only one board per paste', () => {
+    // Fewer clues, still no conflicts: it passes the quick checks but has more
+    // than one solution, so finding that out means solving it.
+    const loose = [...puzzle];
+    for (let i = 0, removed = 0; removed < 12; i++) if (loose[i]) (loose[i] = 0), removed++;
+    const looseUrl = url.replace(/board=[0-9]+/, `board=${loose.join('')}`);
+    expect(readPastedShare(`${url}\n${looseUrl}`)).toEqual({ error: 'board' });
+    // Damaged boards fail the quick checks and do not count.
+    const conflicted = url.replace(/board=[0-9]+/, `board=${'1'.repeat(81)}`);
+    expect(readPastedShare(`${url}\n${conflicted}`).puzzle).toEqual(puzzle);
   });
 
   it('keeps the line after a broken link apart from it', () => {
@@ -257,7 +268,7 @@ describe('pasted challenges', () => {
 
   it('keeps the time and hints of a link broken anywhere', () => {
     const sent = buildShareUrl(BASE, { puzzle, difficulty: 'medium', ms: 225_000, hints: 13 });
-    const start = sent.indexOf('#') + 2;
+    const start = sent.indexOf('#') + 1;
     for (let cut = start; cut < sent.length - 1; cut++) {
       const shared = readPastedShare(`Beat this ${sent.slice(0, cut)}\n${sent.slice(cut)}\nSent from my phone`);
       expect(shared?.challenge, `broken after ${sent.slice(0, cut)}`).toEqual({ ms: 225_000, hints: 13 });

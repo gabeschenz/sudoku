@@ -137,8 +137,17 @@ export function compareTimes(yourMs, theirMs) {
 // say). A real challenge message is a few hundred characters.
 const MAX_PASTE_LENGTH = 4_000;
 // Checking a board means solving it, which can take seconds for a board made
-// to be slow, so only this many well-formed boards in one paste are solved.
-const MAX_SOLVED = 3;
+// to be slow, so only one board in a paste is solved: the last one that
+// passes the quick checks.
+const MAX_SOLVED = 1;
+
+/** The quick checks on a board, before the slow one of solving it. */
+function boardLooksRight(payload) {
+  const digits = /(?:^|&)board=([0-9]{81})(?:&|$)/.exec(payload)?.[1];
+  if (!digits) return false;
+  const puzzle = [...digits].map(Number);
+  return puzzle.filter(Boolean).length >= MIN_CLUES && !findConflicts(puzzle).size;
+}
 // Our links only use letters, digits, "=" and "&" after the "#". Matching just
 // those leaves out quotes, brackets and full stops that a message app may put
 // around or after the link.
@@ -205,9 +214,12 @@ function joinWrapped(text) {
   for (const line of rest) {
     const end = out.replace(/[ \t]+$/, '');
     const next = line.replace(/^[ \t>]+/, '');
-    const link = /(?:#|^)([A-Za-z0-9=&]*)$/.exec(end)?.[1] ?? '';
+    // The link at the end of the last line: after its "#", or the whole line
+    // when only the part after "#" was pasted.
+    const lastLine = end.slice(end.lastIndexOf('\n') + 1).replace(/^[ \t>]+/, '');
+    const link = /(?:#|^)([A-Za-z0-9=&]*)$/.exec(lastLine)?.[1];
     const more = /^[A-Za-z0-9=&]+/.exec(next)?.[0] ?? '';
-    const progress = link && linkProgress(link);
+    const progress = link === undefined ? null : linkProgress(link);
     const carriesOn =
       more &&
       (progress === 'partial' || (progress === 'board' && more.startsWith('&'))) &&
@@ -262,18 +274,26 @@ export function readPastedShare(text) {
   const solved = new Set();
   let problem = null;
   for (const pasted of texts) {
-    const payloads = [...pasted.matchAll(IN_LINK)].map((match) => match[1]);
-    if (BARE.test(pasted)) payloads.push(pasted);
+    // Links in the order they appear, a line holding only the part after "#"
+    // included.
+    const payloads = [];
+    for (const line of pasted.split('\n')) {
+      for (const [, payload] of line.matchAll(IN_LINK)) payloads.push(payload);
+      const bare = line.trim().replace(/^>+\s*/, '');
+      if (BARE.test(bare)) payloads.push(bare);
+    }
     for (const payload of payloads.reverse()) {
       // Other sites use "board=" too; ours always say which version they are.
       const version = /(?:^|&)v=([^&]*)/.exec(payload)?.[1];
       if (version === undefined) continue;
       if (version !== VERSION) {
-        if (/(?:^|&)level=/.test(payload)) problem ??= { error: isNewerVersion(version) ? 'version' : 'board' };
+        // Ours if it has our level or an 81-digit board, or comes with our wording.
+        const ours =
+          /(?:^|&)(?:level=|board=[0-9]{81}(?:&|$))/.test(payload) || pasted.includes(OUR_WORDING);
+        if (ours) problem ??= { error: isNewerVersion(version) ? 'version' : 'board' };
         continue;
       }
-      // A board that is not 81 digits fails at once; only whole ones are solved.
-      if (!/(?:^|&)board=[0-9]{81}(?:&|$)/.test(payload)) {
+      if (!boardLooksRight(payload)) {
         problem ??= { error: 'board' };
         continue;
       }
