@@ -483,6 +483,8 @@ function offerSharedBoard(shared) {
 function openSharedLink() {
   const shared = readShare(location.hash);
   if (!shared) return false;
+  // A link tapped while the paste box is open replaces what was pasted.
+  if (pasteDialog.open) pasteDialog.close();
   // Take the board out of the address so a reload does not open it again.
   history.replaceState(null, '', location.pathname + location.search);
 
@@ -596,7 +598,7 @@ $('paste-cancel').addEventListener('click', () => pasteDialog.close());
 // With no puzzle to go back to, the player still has to pick one.
 pasteDialog.addEventListener('close', () => {
   pasteRequest++;
-  if (!game.loaded && !sharedDialog.open) openNewDialog();
+  if (!game.loaded && !sharedDialog.open && !newDialog.open) openNewDialog();
 });
 
 // --- menu, install, play history ----------------------------------------------

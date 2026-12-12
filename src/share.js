@@ -135,16 +135,22 @@ export function compareTimes(yourMs, theirMs) {
 
 // Text longer than this is not looked through at all (a whole copied page,
 // say). A real challenge message is a few hundred characters.
-const MAX_PASTE_LENGTH = 20_000;
+const MAX_PASTE_LENGTH = 4_000;
+// Checking a board means solving it, which can take seconds for a board made
+// to be slow, so only this many of the links in one paste are checked.
+const MAX_CHECKED = 3;
 // Our links only use letters, digits, "=" and "&" after the "#". Matching just
 // those leaves out quotes, brackets and full stops that a message app may put
 // around or after the link.
 const PAYLOAD = '[A-Za-z0-9=&]*';
 const IN_LINK = new RegExp(`#((?:${PAYLOAD}&)?board=${PAYLOAD})`, 'g');
 const BARE = new RegExp(`^(?:${PAYLOAD}&)?board=${PAYLOAD}$`);
-// One of our links cut off before its board: it reached "&level=", or it
-// stops partway into it ("#v=1&le" at the end of a message preview).
-const CUT_SHORT = /#v=1&level=|#v=1(?:&l?e?v?e?l?)?(?![A-Za-z0-9=&.])|^v=1&level=/;
+// One of our links cut off before its board, once it reached "&level=".
+const CUT_SHORT = /#v=1&level=|^v=1&level=/;
+// Cut off sooner ("#v=1&le" at the end of a message preview), it is only
+// taken for ours when our challenge wording is there too.
+const CUT_SOONER = /#v=1(?:&(?:l(?:e(?:v(?:e(?:l)?)?)?)?)?)?(?![A-Za-z0-9=&.])/;
+const OUR_WORDING = 'How fast can you finish it?';
 
 /** Whether a link's version names a later version of the game than this one. */
 function isNewerVersion(version) {
@@ -171,10 +177,19 @@ function readings(raw) {
   // A line is joined to the one before only when it carries on the link
   // (more digits of the board, or more "name=value" parts), so a line such
   // as "Sent from my phone" right after the link stays apart.
-  const joined = (text) =>
+  const joinOnce = (text) =>
     text.replace(/([A-Za-z0-9=&])[ \t]*\r?\n[ \t>]*([A-Za-z0-9=&]+)/g, (line, end, next) =>
       /^[0-9]+$|=/.test(next) ? end + next : line,
     );
+  // Each pass joins every other break of a link wrapped onto many lines.
+  const joined = (text) => {
+    for (let pass = 0; pass < 20; pass++) {
+      const next = joinOnce(text);
+      if (next === text) break;
+      text = next;
+    }
+    return text;
+  };
   return [...new Set([raw, unescaped, joined(raw), joined(unescaped)])];
 }
 
@@ -186,13 +201,15 @@ function readings(raw) {
  * Returns the same as readShare: null when the text holds no shared board,
  * { error } when it holds only a damaged one (or one from a newer version of
  * the game), and otherwise the board. A good copy of a link wins over a
- * damaged one, and of two good links the last wins, since a copied
- * conversation has its newest message last.
+ * damaged one. Links as pasted are tried before links that only show up once
+ * the text is decoded or its lines joined, and of two links found the same
+ * way the last wins, since a copied conversation has its newest message last.
  */
 export function readPastedShare(text) {
   const raw = String(text ?? '').trim();
   if (!raw || raw.length > MAX_PASTE_LENGTH) return null;
   const texts = readings(raw);
+  const checked = new Set();
   let problem = null;
   for (const pasted of texts) {
     const payloads = [...pasted.matchAll(IN_LINK)].map((match) => match[1]);
@@ -205,6 +222,9 @@ export function readPastedShare(text) {
         if (/(?:^|&)level=/.test(payload)) problem ??= { error: isNewerVersion(version) ? 'version' : 'board' };
         continue;
       }
+      if (checked.has(payload)) continue;
+      if (checked.size >= MAX_CHECKED) break;
+      checked.add(payload);
       const shared = readShare(payload);
       if (!shared) continue;
       if (!shared.error) return shared;
@@ -212,6 +232,7 @@ export function readPastedShare(text) {
     }
   }
   if (problem) return problem;
-  if (texts.some((pasted) => CUT_SHORT.test(pasted))) return { error: 'board' };
+  const cutShort = (pasted) => CUT_SHORT.test(pasted) || (pasted.includes(OUR_WORDING) && CUT_SOONER.test(pasted));
+  if (texts.some(cutShort)) return { error: 'board' };
   return null;
 }

@@ -228,6 +228,23 @@ describe('pasted challenges', () => {
     expect(readPastedShare('See https://docs.example/#v=1.4 for details')).toBeNull();
     expect(readPastedShare('https://other.example/#v=1&page=2')).toBeNull();
     expect(readPastedShare('#v=1&ref=board=123')).toBeNull();
+    expect(readPastedShare('see https://other.example/#v=1')).toBeNull();
+    expect(readPastedShare('(https://other.example/#v=1)')).toBeNull();
+    expect(readPastedShare('x #v=1&e')).toBeNull();
+  });
+
+  it('reads a link wrapped onto many lines', () => {
+    const lines = url.match(/.{1,40}/g).join('\n');
+    expect(lines.split('\n').length).toBeGreaterThan(3);
+    expect(readPastedShare(lines).puzzle).toEqual(puzzle);
+  });
+
+  it('checks only a few of the links in one paste', () => {
+    const damaged = (n) => url.replace(/board=[0-9]+/, `board=${String(n).repeat(81)}`);
+    const text = `${url}\n${damaged(1)}\n${damaged(2)}\n${damaged(3)}`;
+    // The last three are checked (and fail); the good first one is never reached.
+    expect(readPastedShare(text)).toEqual({ error: 'board' });
+    expect(readPastedShare(`${url}\n${damaged(1)}`).puzzle).toEqual(puzzle);
   });
 
   it('keeps the line after a broken link apart from it', () => {
@@ -243,7 +260,8 @@ describe('pasted challenges', () => {
   });
 
   it('calls a link cut off before its level damaged', () => {
-    expect(readPastedShare(`${BASE}#v=1&le`)).toEqual({ error: 'board' });
+    expect(readPastedShare(`${BASE}#v=1&le`)).toBeNull();
+    expect(readPastedShare(`${challengeText('3:45')} ${BASE}#v=1&le`)).toEqual({ error: 'board' });
     expect(readPastedShare('v=1&level=med')).toEqual({ error: 'board' });
   });
 
