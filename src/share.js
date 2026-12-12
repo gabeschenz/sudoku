@@ -79,7 +79,7 @@ export function readShare(hash) {
     return { error: 'unreadable' };
   }
   if (!params.has('board')) return null;
-  if (params.get('v') !== VERSION) return { error: 'version' };
+  if (params.get('v') !== VERSION) return { error: isNewerVersion(params.get('v')) ? 'version' : 'unreadable' };
 
   const board = params.get('board');
   if (!/^[0-9]{81}$/.test(board)) return { error: 'board' };
@@ -140,10 +140,16 @@ const MAX_PASTE_LENGTH = 20_000;
 // those leaves out quotes, brackets and full stops that a message app may put
 // around or after the link.
 const PAYLOAD = '[A-Za-z0-9=&]*';
-const IN_LINK = new RegExp(`#(${PAYLOAD}\\bboard=${PAYLOAD})`, 'g');
-const BARE = new RegExp(`^${PAYLOAD}\\bboard=${PAYLOAD}$`);
-// One of our links cut off before its board.
-const CUT_SHORT = /#v=1(?![0-9])|^v=1&level=/;
+const IN_LINK = new RegExp(`#((?:${PAYLOAD}&)?board=${PAYLOAD})`, 'g');
+const BARE = new RegExp(`^(?:${PAYLOAD}&)?board=${PAYLOAD}$`);
+// One of our links cut off before its board: it reached "&level=", or it
+// stops partway into it ("#v=1&le" at the end of a message preview).
+const CUT_SHORT = /#v=1&level=|#v=1(?:&l?e?v?e?l?)?(?![A-Za-z0-9=&.])|^v=1&level=/;
+
+/** Whether a link's version names a later version of the game than this one. */
+function isNewerVersion(version) {
+  return /^[0-9]{1,6}$/.test(version ?? '') && Number(version) > Number(VERSION);
+}
 
 /**
  * The ways a pasted link may have been changed on its way here, starting with
@@ -162,7 +168,13 @@ function readings(raw) {
         return run;
       }
     });
-  const joined = (text) => text.replace(/([A-Za-z0-9=&])[ \t]*\r?\n[ \t>]*(?=[A-Za-z0-9=&])/g, '$1');
+  // A line is joined to the one before only when it carries on the link
+  // (more digits of the board, or more "name=value" parts), so a line such
+  // as "Sent from my phone" right after the link stays apart.
+  const joined = (text) =>
+    text.replace(/([A-Za-z0-9=&])[ \t]*\r?\n[ \t>]*([A-Za-z0-9=&]+)/g, (line, end, next) =>
+      /^[0-9]+$|=/.test(next) ? end + next : line,
+    );
   return [...new Set([raw, unescaped, joined(raw), joined(unescaped)])];
 }
 
@@ -174,7 +186,8 @@ function readings(raw) {
  * Returns the same as readShare: null when the text holds no shared board,
  * { error } when it holds only a damaged one (or one from a newer version of
  * the game), and otherwise the board. A good copy of a link wins over a
- * damaged one earlier in the same text.
+ * damaged one, and of two good links the last wins, since a copied
+ * conversation has its newest message last.
  */
 export function readPastedShare(text) {
   const raw = String(text ?? '').trim();
@@ -184,15 +197,16 @@ export function readPastedShare(text) {
   for (const pasted of texts) {
     const payloads = [...pasted.matchAll(IN_LINK)].map((match) => match[1]);
     if (BARE.test(pasted)) payloads.push(pasted);
-    for (const payload of payloads) {
+    for (const payload of payloads.reverse()) {
       // Other sites use "board=" too; ours always say which version they are.
       const version = /(?:^|&)v=([^&]*)/.exec(payload)?.[1];
       if (version === undefined) continue;
       if (version !== VERSION) {
-        if (/(?:^|&)level=/.test(payload)) problem ??= { error: 'version' };
+        if (/(?:^|&)level=/.test(payload)) problem ??= { error: isNewerVersion(version) ? 'version' : 'board' };
         continue;
       }
       const shared = readShare(payload);
+      if (!shared) continue;
       if (!shared.error) return shared;
       problem ??= shared;
     }

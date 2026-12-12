@@ -83,7 +83,8 @@ describe('share links', () => {
 
     it('an unknown version, or a missing one', () => {
       expect(readShare(withParam('v', '2'))).toEqual({ error: 'version' });
-      expect(readShare(withParam('v', null))).toEqual({ error: 'version' });
+      expect(readShare(withParam('v', null))).toEqual({ error: 'unreadable' });
+      expect(readShare(withParam('v', '0'))).toEqual({ error: 'unreadable' });
     });
 
     it('a time or hint count that is not a sensible whole number', () => {
@@ -221,6 +222,24 @@ describe('pasted challenges', () => {
   it('prefers a good copy of the link over a damaged one before it', () => {
     const damaged = url.slice(0, url.indexOf('board=') + 20);
     expect(readPastedShare(`old: ${damaged} new: ${url}`).puzzle).toEqual(puzzle);
+  });
+
+  it('leaves alone other sites whose links start with "#v=1"', () => {
+    expect(readPastedShare('See https://docs.example/#v=1.4 for details')).toBeNull();
+    expect(readPastedShare('https://other.example/#v=1&page=2')).toBeNull();
+    expect(readPastedShare('#v=1&ref=board=123')).toBeNull();
+  });
+
+  it('keeps the line after a broken link apart from it', () => {
+    const cut = url.indexOf('board=') + 40;
+    const text = `${url.slice(0, cut)}\n${url.slice(cut)}\nSent from my phone`;
+    expect(readPastedShare(text).puzzle).toEqual(puzzle);
+  });
+
+  it('plays the last of two good links', () => {
+    const other = generate('easy', mulberry32(5)).puzzle;
+    const older = buildShareUrl(BASE, { puzzle: other, difficulty: 'easy', ms: 100_000, hints: 0 });
+    expect(readPastedShare(`${older}\n${url}`).puzzle).toEqual(puzzle);
   });
 
   it('calls a link cut off before its level damaged', () => {
