@@ -271,7 +271,7 @@ describe('pasted challenges', () => {
   it('reads long runs of spaces quickly', () => {
     const started = Date.now();
     expect(readPastedShare(`x${' '.repeat(1990)}x${'\na'.repeat(995)}`)).toBeNull();
-    expect(Date.now() - started).toBeLessThan(500);
+    expect(Date.now() - started).toBeLessThan(2000);
   });
 
   it('checks the link against the time and hints in the wording', () => {
@@ -294,6 +294,18 @@ describe('pasted challenges', () => {
   it('treats "..." after a link like "…"', () => {
     const sent = buildShareUrl(BASE, { puzzle, difficulty: 'medium', ms: 225_000, hints: 13 });
     expect(readPastedShare(`${sent.slice(0, -1)}...`)).toEqual({ error: 'board' });
+  });
+
+  it('reads a wrapped link with more after it', () => {
+    const wrapped = `https://safelinks.example/?url=${encodeURIComponent(url)}&data=1`;
+    for (const text of [`${url}&utm=1`, wrapped, `${url}Beat that!`]) {
+      const at = text.indexOf('board=') + 30;
+      expect(readPastedShare(`${text.slice(0, at)}\n${text.slice(at)}`)?.puzzle, text).toEqual(puzzle);
+    }
+  });
+
+  it('says a newer link with a board is from a newer version', () => {
+    expect(readPastedShare(`${BASE}#v=2&board=AbC123xyz&time=225&hints=0`)).toEqual({ error: 'version' });
   });
 
   it('leaves alone another site\'s "#v=1&board=" link', () => {

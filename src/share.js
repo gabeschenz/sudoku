@@ -288,13 +288,16 @@ function joinWrapped(text) {
   for (const line of rest) {
     const end = current.trimEnd();
     const next = line.replace(/^[ \t>]+/, '');
-    const more = /^[A-Za-z0-9=&]+/.exec(next)?.[0] ?? '';
+    const more = /^[A-Za-z0-9=&]{1,200}/.exec(next)?.[0] ?? '';
     const link = trailingLink(end);
     const progress = link === undefined ? null : linkProgress(link);
+    // The next line carries the link on if it starts with what can come next
+    // in it; whatever follows the link there (an outer link's own parts,
+    // say) is left for the link reader to set aside.
     const carriesOn =
       more &&
       (progress === 'partial' || (progress === 'board' && more.startsWith('&'))) &&
-      linkProgress(link + more) !== null;
+      linkProgress(link + more[0]) !== null;
     if (carriesOn) {
       current = end + next;
     } else {
@@ -369,20 +372,29 @@ export function readPastedShare(text) {
     // Each comes with the text after it, to tell whether it was cut off.
     const payloads = [];
     const lines = pasted.split('\n');
+    let above = '';
     for (const [i, line] of lines.entries()) {
       const below = ['', ...lines.slice(i + 1)].join('\n');
       for (const match of line.matchAll(IN_LINK)) {
         const payload = match[1];
-        payloads.push({ payload, after: line.slice(match.index + 1 + payload.length) + below });
+        const start = match.index + 1;
+        payloads.push({ payload, before: above + line.slice(0, start), after: line.slice(start + payload.length) + below });
       }
       const bare = line.replace(/^[ \t>]+/, '').trim();
-      if (BARE.test(bare)) payloads.push({ payload: bare, after: below });
+      if (BARE.test(bare)) {
+        const start = line.indexOf(bare);
+        payloads.push({ payload: bare, before: above + line.slice(0, start), after: line.slice(start + bare.length) + below });
+      }
+      above += `${line}\n`;
     }
-    for (const { payload, after } of payloads.reverse()) {
+    for (const { payload, before, after } of payloads.reverse()) {
       // Other sites use "board=" too; ours always say which version they are.
       const version = /(?:^|&)v=([^&]*)/.exec(payload)?.[1];
       if (version !== VERSION) {
-        if (isOurs(payload, pasted)) problem ??= { error: isNewerVersion(version) ? 'version' : 'board' };
+        // A newer version of ours may write its board another way, so its
+        // time to beat also marks it as ours.
+        const ours = isOurs(payload, pasted) || /(?:^|&)(?:time|hints)=/.test(payload);
+        if (ours) problem ??= { error: isNewerVersion(version) ? 'version' : 'board' };
         continue;
       }
       // The link as buildShareUrl wrote it. Letters run onto its end (a lost
@@ -391,7 +403,6 @@ export function readPastedShare(text) {
       const link = WHOLE_LINK.exec(payload)?.[0];
       const rest = payload.slice(link?.length ?? 0);
       // The wording of the same message, when it sits right before the link.
-      const before = pasted.slice(0, pasted.length - after.length - payload.length);
       const wording = WORDING_BEFORE_LINK.exec(before.slice(-200));
       if (
         !link ||
