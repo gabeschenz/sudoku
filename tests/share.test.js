@@ -305,6 +305,16 @@ describe('pasted challenges', () => {
     expect(readPastedShare(`${wrapped.slice(0, at)}\n${wrapped.slice(at)}`).puzzle).toEqual(puzzle);
   });
 
+  it('never swaps a damaged newest link for an older, different board', () => {
+    const other = generate('easy', mulberry32(5)).puzzle;
+    const older = buildShareUrl(BASE, { puzzle: other, difficulty: 'easy', ms: 100_000, hints: 0 });
+    const four = buildShareUrl(BASE, { puzzle, difficulty: 'medium', ms: 225_000, hints: 4 });
+    expect(readPastedShare(`${older}\nThanks!\n${four}… good luck`)).toEqual({ error: 'board' });
+    const wrapped = `https://safelinks.example/?url=${encodeURIComponent(url)}&data=1`;
+    expect(readPastedShare(`Monday: ${older}\nToday: ${wrapped}`).puzzle).toEqual(puzzle);
+    expect(readPastedShare(`Monday: ${older}\nToday: ${url.replaceAll('&', '&amp;')}`).puzzle).toEqual(puzzle);
+  });
+
   it('treats "..." after a link like "…"', () => {
     const sent = buildShareUrl(BASE, { puzzle, difficulty: 'medium', ms: 225_000, hints: 13 });
     expect(readPastedShare(`${sent.slice(0, -1)}...`)).toEqual({ error: 'board' });
@@ -343,9 +353,9 @@ describe('pasted challenges', () => {
     for (let i = 0, removed = 0; removed < 12; i++) if (loose[i]) (loose[i] = 0), removed++;
     const looseUrl = url.replace(/board=[0-9]+/, `board=${loose.join('')}`);
     expect(readPastedShare(`${url}\n${looseUrl}`)).toEqual({ error: 'board' });
-    // Damaged boards fail the quick checks and do not count.
+    // A newest link that cannot be read never opens an older, different board.
     const conflicted = url.replace(/board=[0-9]+/, `board=${'1'.repeat(81)}`);
-    expect(readPastedShare(`${url}\n${conflicted}`).puzzle).toEqual(puzzle);
+    expect(readPastedShare(`${url}\n${conflicted}`)).toEqual({ error: 'board' });
   });
 
   it('keeps the line after a broken link apart from it', () => {

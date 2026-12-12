@@ -324,12 +324,13 @@ function trailingLink(line) {
 }
 
 /**
- * The ways a pasted link may have been changed on its way here, starting with
- * the text as it is: "&amp;" for "&" (copied out of a mail's HTML), %-escapes
- * (a link re-encoded or wrapped inside another), and a long link a mail
- * program broke across lines.
+ * The pasted text with the changes a link may have picked up on its way here
+ * undone: "&amp;" for "&" (copied out of a mail's HTML), %-escapes (a link
+ * re-encoded or wrapped inside another), and a long link a mail program broke
+ * across lines. Our own links hold none of these, so undoing them never
+ * changes one that came through whole.
  */
-function readings(raw) {
+function reading(raw) {
   const unescaped = raw
     .replace(/&amp;/gi, '&')
     // An escape that a line break split in two ("%2" then "6board") is
@@ -343,7 +344,7 @@ function readings(raw) {
         return run;
       }
     });
-  return [...new Set([joinWrapped(raw), joinWrapped(unescaped)])];
+  return joinWrapped(unescaped);
 }
 
 /**
@@ -355,10 +356,9 @@ function readings(raw) {
  * { error } when it holds only a damaged one (or one from a newer version of
  * the game), and otherwise the board. A good copy of a link wins over one
  * that fails the quick checks, but only one board is solved: the last that
- * passes them. Links in the text as pasted (with wrapped lines joined) are
- * tried before links that only show up once it is decoded, and of two links
- * found the same way the last wins, since a copied conversation has its
- * newest message last.
+ * passes them. Of two links the last wins, since a copied conversation has
+ * its newest message last; when the last cannot be read, an older copy of
+ * the same board stands in for it, but never a different board.
  */
 export function readPastedShare(text) {
   const raw = String(text ?? '').trim();
@@ -366,10 +366,18 @@ export function readPastedShare(text) {
   if (raw.length > MAX_PASTE_LENGTH) {
     return /(?:#|%23)v(?:=|%3D)[0-9]+(?:&|%26)/i.test(raw) ? { error: 'paste-too-long' } : null;
   }
-  const texts = readings(raw);
+  const pasted = reading(raw);
   const solved = new Set();
   let problem = null;
-  for (const pasted of texts) {
+  // The board of the newest link of ours that could not be read, as far as
+  // it goes. An older link is used in its place only if it has the same
+  // board, so a damaged newest challenge never opens a different one.
+  let damagedBoard = null;
+  const failed = (payload, error) => {
+    problem ??= { error };
+    damagedBoard ??= /(?:^|&)board=([0-9]*)/.exec(payload)?.[1] ?? '';
+  };
+  {
     // Links in the order they appear, a line holding only the part after "#"
     // included.
     // Each comes with the text after it, to tell whether it was cut off.
@@ -397,7 +405,7 @@ export function readPastedShare(text) {
         // A newer version of ours may write its board another way, so its
         // time to beat also marks it as ours.
         const ours = isOurs(payload, pasted) || /(?:^|&)(?:time|hints)=/.test(payload);
-        if (ours) problem ??= { error: isNewerVersion(version) ? 'version' : 'board' };
+        if (ours) failed(payload, isNewerVersion(version) ? 'version' : 'board');
         continue;
       }
       // The link as buildShareUrl wrote it. Letters run onto its end (a lost
@@ -415,19 +423,20 @@ export function readPastedShare(text) {
         !wordingAgrees(link, wording) ||
         !looksRight(link)
       ) {
-        if (link || isOurs(payload, pasted)) problem ??= { error: 'board' };
+        if (link || isOurs(payload, pasted)) failed(payload, 'board');
         continue;
       }
+      if (damagedBoard !== null && !/board=([0-9]{81})/.exec(link)[1].startsWith(damagedBoard)) continue;
       if (solved.has(link)) continue;
       if (solved.size >= MAX_SOLVED) break;
       solved.add(link);
       const shared = readShare(link);
       if (!shared) continue;
       if (!shared.error) return shared;
-      problem ??= shared;
+      failed(link, shared.error);
     }
   }
   if (problem) return problem;
-  if (texts.some(cutShort)) return { error: 'board' };
+  if (cutShort(pasted)) return { error: 'board' };
   return null;
 }
