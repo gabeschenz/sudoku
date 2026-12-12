@@ -82,7 +82,7 @@ describe('appearance', () => {
     for (const font of Object.values(FONTS)) expect(font.stack).toMatch(/(sans-serif|serif|monospace|cursive)$/);
   });
 
-  it('keeps the selected row and column a step past the highlight, even with custom colours', () => {
+  it('keeps the selected row and column distinct from the highlight, even with custom colours', () => {
     const cases = [
       ...SCHEME_ORDER.slice(1).map((scheme) => ({ scheme, custom: {} })),
       { scheme: 'classic', custom: { same: SCHEMES.classic.colors.line } },
@@ -101,9 +101,23 @@ describe('appearance', () => {
     for (const { scheme, custom } of cases) {
       const { palette: p } = resolveAppearance({ ...DEFAULT_SETTINGS, scheme, custom }, false);
       expect(contrast(p.cross, p.line)).toBeGreaterThanOrEqual(1.1);
-      expect(contrast(p.cross, p.tile)).toBeGreaterThan(contrast(p.line, p.tile));
       expect(contrast(p.ink, p.cross)).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(p.entry, p.cross)).toBeGreaterThanOrEqual(3.5);
+      expect(contrast(p.note, p.cross)).toBeGreaterThanOrEqual(3);
     }
+    // The built-in schemes always use the darker step.
+    for (const scheme of SCHEME_ORDER.slice(1)) {
+      const { palette: p } = resolveAppearance({ ...DEFAULT_SETTINGS, scheme }, false);
+      expect(contrast(p.cross, p.tile)).toBeGreaterThan(contrast(p.line, p.tile));
+    }
+  });
+
+  it('never changes the colours a player picked to make room for the selected row and column', () => {
+    // A custom highlight that the board could use before the shading change.
+    const { palette, adjusted } = resolveAppearance({ ...DEFAULT_SETTINGS, scheme: 'classic', custom: { line: '#a3c1f5' } }, false);
+    expect(palette.line).toBe('#a3c1f5');
+    expect(palette.entry).toBe(SCHEMES.classic.colors.entry);
+    expect(adjusted).toBe(false);
   });
 });
 

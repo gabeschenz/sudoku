@@ -9,7 +9,9 @@ import { UNITS, boxOf, colOf, rowOf } from './sudoku.js';
  *   selected  - selected cell index, or -1
  *   conflicts - Set of cells that break a rule
  *   hidden    - true while paused, when nothing may give away where digits are
- *   crosshair - false to leave out the selected row and column (a player setting)
+ *   crosshair - false to leave out the selected row and column (a player setting).
+ *               The selected copy then does not shade its own row and column
+ *               either, so turning this off really removes the cross.
  *   ruledOut  - false to leave out the cells the digit is ruled out of (a player setting)
  *
  * Returns:
@@ -18,8 +20,9 @@ import { UNITS, boxOf, colOf, rowOf } from './sudoku.js';
  *   blocked - Set of cells the digit is ruled out of: the whole row and column
  *             of every correctly placed copy of it, plus the empty cells in
  *             that copy's box. The empty cells left out are the ones where the
- *             digit can still go. Empty once all nine copies are placed, so a
- *             finished digit does not tint the whole board.
+ *             digit can still go. Empty once the digit is finished (nine copies
+ *             in nine different rows, columns and boxes), so a finished digit
+ *             does not tint the whole board.
  */
 export function boardShading({ values, selected, conflicts, hidden = false, crosshair = true, ruledOut = true }) {
   const line = new Set();
@@ -41,12 +44,22 @@ export function boardShading({ values, selected, conflicts, hidden = false, cros
   for (let i = 0; i < 81; i++) {
     if (values[i] === digit && !conflicts.has(i)) copies.push(i);
   }
-  if (copies.length === 9) return { digit, line, blocked };
+  if (finished(copies)) return { digit, line, blocked };
 
   for (const i of copies) {
-    for (const cell of UNITS[rowOf(i)]) blocked.add(cell);
-    for (const cell of UNITS[9 + colOf(i)]) blocked.add(cell);
+    if (crosshair || i !== selected) {
+      for (const cell of UNITS[rowOf(i)]) blocked.add(cell);
+      for (const cell of UNITS[9 + colOf(i)]) blocked.add(cell);
+    }
     for (const cell of UNITS[18 + boxOf(i)]) if (!values[cell]) blocked.add(cell);
   }
   return { digit, line, blocked };
+}
+
+// Nine copies only finish a digit when they sit in nine different rows,
+// columns and boxes. With rule-breaking hidden, duplicates reach this check.
+function finished(copies) {
+  if (copies.length !== 9) return false;
+  const distinct = (f) => new Set(copies.map(f)).size === 9;
+  return distinct(rowOf) && distinct(colOf) && distinct(boxOf);
 }

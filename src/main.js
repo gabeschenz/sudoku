@@ -115,7 +115,7 @@ function refresh() {
   }
   $('pad').classList.toggle('notes', ui.notesMode);
 
-  const locked = !game.loaded || game.completed || ui.paused;
+  const locked = !canPlay();
   $('undo').disabled = locked || !game.canUndo;
   $('redo').disabled = locked || !game.canRedo;
   $('erase').disabled = locked;
@@ -139,7 +139,11 @@ function refresh() {
 
 // --- player actions ----------------------------------------------------------
 
-const canPlay = () => game.loaded && !game.completed && !ui.paused;
+// A settings drawer covers the number pad, and the clock stops while one is
+// open, so entries wait until it closes. Selecting a cell still works, to try
+// out the highlighting.
+const drawerOpen = () => Boolean(document.querySelector('dialog.drawer[open]'));
+const canPlay = () => game.loaded && !game.completed && !ui.paused && !drawerOpen();
 
 function clearHint() {
   ui.hint = null;
@@ -598,8 +602,10 @@ for (const [id, label, about] of ASSISTS) {
 function renderHelpers() {
   for (const button of $('helpers').children) {
     const on = assists[button.dataset.assist];
-    // Auto-notes keeps notes current, which includes tidying them.
-    const forced = button.dataset.assist === 'tidyNotes' && !on && game.autoNotes;
+    // Auto-notes keeps notes current, which includes tidying them, so the
+    // button is locked on until auto-notes is turned off.
+    const forced = button.dataset.assist === 'tidyNotes' && game.autoNotes;
+    button.disabled = forced;
     button.setAttribute('aria-pressed', String(on || forced));
     button.lastElementChild.textContent = forced ? 'On with auto-notes' : on ? 'On' : 'Off';
   }
@@ -611,8 +617,10 @@ $('menu-helpers').addEventListener('click', () => {
   renderHelpers();
   // Not modal: the board stays visible, so each change shows straight away.
   helpersDialog.show();
+  refresh();
 });
 $('helpers-close').addEventListener('click', () => helpersDialog.close());
+helpersDialog.addEventListener('close', () => refresh());
 
 $('menu-install').addEventListener('click', async () => {
   if (installPrompt) {
@@ -768,10 +776,12 @@ $('menu-appearance').addEventListener('click', () => {
   menuDialog.close();
   helpersDialog.close();
   renderAppearance();
-  // Not modal: the board stays visible and usable while colours change.
+  // Not modal: the board stays visible while colours change.
   appearanceDialog.show();
+  refresh();
 });
 $('appearance-close').addEventListener('click', () => appearanceDialog.close());
+appearanceDialog.addEventListener('close', () => refresh());
 
 // --- tutorial ----------------------------------------------------------------
 
@@ -856,8 +866,7 @@ if (customParty) {
 const ARROWS = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] };
 
 window.addEventListener('keydown', (event) => {
-  // The settings drawers leave the board in play, keys included.
-  if (document.querySelector('dialog[open]:not(.drawer)') || event.altKey) return;
+  if (document.querySelector('dialog[open]') || event.altKey) return;
   const key = event.key;
   const command = event.ctrlKey || event.metaKey;
 
@@ -908,9 +917,7 @@ setInterval(() => {
   const delta = now - lastTick;
   lastTick = now;
   // The clock only runs while the puzzle is on screen and in play.
-  // The settings drawers leave the board in play, so the clock keeps running
-  // while they are open; any other dialog stops it.
-  if (!canPlay() || document.hidden || document.querySelector('dialog[open]:not(.drawer)')) return;
+  if (!canPlay() || document.hidden || document.querySelector('dialog[open]')) return;
   game.elapsedMs += Math.min(delta, 1000);
   $('timer').textContent = formatTime(game.elapsedMs);
   sinceSave += delta;

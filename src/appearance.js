@@ -134,34 +134,32 @@ export function resolveAppearance(settings, systemDark) {
   };
   const same = safeSurface(base.same);
 
-  // The selected row and column while a digit is selected: a step further from
-  // the tile than the row and column highlight, which then marks where the
-  // digit is ruled out. It comes from the matching-numbers colour, or failing
-  // that a step toward the digit colour. When a custom highlight leaves no room
-  // for that step before the digits get hard to read, the highlight itself is
-  // eased toward the tile until there is room.
-  const standsOut = (c, from) => contrast(c, from) >= 1.1 && contrast(c, base.tile) > contrast(from, base.tile);
-  const crossFor = (from) =>
-    [mix(from, same, 0.45), ...[0.15, 0.25, 0.35, 0.5].map((a) => mix(from, ink, a))].find(
-      (c) => isSafe(c) && standsOut(c, from),
-    );
-  const safeLine = safeSurface(base.line);
-  let line = safeLine;
-  let cross = crossFor(line);
-  for (let step = 1; !cross && step <= 10; step++) {
-    const eased = mix(safeLine, base.tile, step / 10);
-    const found = isSafe(eased) && crossFor(eased);
-    if (found) [line, cross] = [eased, found];
-  }
-  // Colours so extreme that nothing fits: keep the highlight, readable but flat.
-  cross ??= line;
+  const line = safeSurface(base.line);
   const tileGiven = safeSurface(mix(base.tile, darkTiles ? '#000000' : base.ink, darkTiles ? 0.18 : 0.07));
   const conflict = safeSurface(mix(base.tile, darkTiles ? '#ff4d5e' : '#e5484d', darkTiles ? 0.3 : 0.25));
   const hint = safeSurface(darkTiles ? '#6e5512' : '#ffd65c');
 
   // The player's digits never sit on a given tile.
-  const surfaces = [base.tile, line, cross, same, hint];
+  const surfaces = [base.tile, line, same, hint];
   const entry = readable(base.entry, surfaces, 3.5);
+  const note = readable(mix(ink, base.tile, 0.3), surfaces, 3);
+
+  // The selected row and column while a digit is selected: a step further from
+  // the tile than the row and column highlight, which then marks where the
+  // digit is ruled out. It comes from the matching-numbers colour, or failing
+  // that a step toward the digit colour. It never changes the player's other
+  // colours, so when a custom highlight leaves no room for a darker step while
+  // keeping every digit and note readable, it takes a lighter step instead, and
+  // only if neither fits does it stay the same as the highlight.
+  const readableOn = (c) => isSafe(c) && contrast(entry, c) >= 3.5 && contrast(note, c) >= 3;
+  const distinct = (c) => contrast(c, line) >= 1.1;
+  const further = (c) => contrast(c, base.tile) > contrast(line, base.tile);
+  const darker = [mix(line, same, 0.45), ...[0.15, 0.25, 0.35, 0.5].map((a) => mix(line, ink, a))];
+  const lighter = [0.35, 0.5, 0.65, 0.8].map((a) => mix(line, base.tile, a));
+  const cross =
+    darker.find((c) => readableOn(c) && distinct(c) && further(c)) ??
+    lighter.find((c) => readableOn(c) && distinct(c)) ??
+    line;
   const selectedInk = readable(base.tile, [base.selected], 4.5);
 
   const pageDark = luminance(base.page) < 0.3;
@@ -183,7 +181,7 @@ export function resolveAppearance(settings, systemDark) {
       entry,
       selectedInk,
       conflictInk: readable(darkTiles ? '#ff8a8a' : '#d42a2a', [base.tile, conflict], 3.5),
-      note: readable(mix(ink, base.tile, 0.3), surfaces, 3),
+      note,
     },
     page: {
       background: base.page,

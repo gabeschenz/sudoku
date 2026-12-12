@@ -82,7 +82,21 @@ describe('board shading', () => {
     });
     expect(digit).toBe(7);
     expect(line.size).toBe(0);
-    expect(blocked.has(cell(4, 0))).toBe(true); // ruled-out shading still there
+    expect(blocked.has(cell(4, 0))).toBe(true); // row of the other 7
+    expect(blocked.has(cell(1, 1))).toBe(true); // empty cell in the selected 7's box
+    // The selected 7 no longer shades its own row and column.
+    expect(blocked.has(cell(6, 0))).toBe(false);
+    expect(blocked.has(cell(0, 5))).toBe(false);
+  });
+
+  it('keeps shading when nine copies include a duplicate the player is not shown', () => {
+    // Nine 3s, two of them in row 0, with rule-breaking hidden (no conflicts passed).
+    const values = board([
+      [0, 0, 3], [0, 4, 3], [1, 3, 3], [2, 6, 3], [3, 1, 3],
+      [4, 5, 3], [5, 7, 3], [6, 2, 3], [7, 8, 3],
+    ]);
+    const { blocked } = boardShading({ values, selected: cell(0, 0), conflicts: new Set() });
+    expect(blocked.size).toBeGreaterThan(0);
   });
 
   it('leaves out the ruled-out cells when that helper is off', () => {

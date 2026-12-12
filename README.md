@@ -18,7 +18,7 @@ viewed straight-on so the grid stays square.
   holding the same digit. When the selected cell holds a digit, the rows and
   columns of every copy of it are shaded, along with the empty cells in their
   boxes, so the cells where it can still go stand out; the selected row and
-  column are a shade darker. Digits that break a rule turn red and are left
+  column are a shade darker (or, with some custom colors, lighter). Digits that break a rule turn red and are left
   out of that shading.
 - **Unlimited undo and redo**, kept even if you close the page.
 - **Pencil notes**, tidied up automatically as you place digits. An optional
@@ -40,7 +40,8 @@ viewed straight-on so the grid stays square.
   the on-screen timer. All are on until you change them, and the choice is
   remembered on the device. A hidden timer keeps running, so play history
   and shared boards still get a time, and turning a helper off never changes
-  the hint count.
+  the hint count. While Helpers or Appearance is open, the clock stops and
+  entries wait, but you can still select cells to see the highlighting.
 - **Appearance settings**: eight color schemes, custom colors, and six fonts.
   Digit colors are corrected automatically if a custom choice would make
   them unreadable.
