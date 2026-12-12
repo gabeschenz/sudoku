@@ -165,6 +165,21 @@ function cutOrChanged(link, rest, text) {
   return rest.startsWith('&time=') || (rest !== '' && '&time='.startsWith(rest)) || text.includes(OUR_WORDING);
 }
 
+/**
+ * Whether a whole link may have lost the end of its hint count: it is
+ * followed by "…" (a message preview), or by a line that starts with a digit
+ * that could be the rest of it (a mail program's line break). A count of 0 is
+ * always whole, since the game never writes "05".
+ */
+function endCut(link, after) {
+  const hints = /&hints=([0-9]+)$/.exec(link)?.[1];
+  if (!hints) return /^\s*(?:…|\.\.\.)/.test(after) && !link.includes('&time=');
+  if (hints.length > 1 || hints === '0') return false;
+  if (/^\s*(?:…|\.\.\.)/.test(after)) return true;
+  const next = /^[ \t]*\r?\n[ \t>]*([0-9])/.exec(after)?.[1];
+  return next !== undefined && Number(hints + next) <= MAX_HINTS;
+}
+
 /** Whether the text holds one of our links cut off before its board. */
 function cutShort(text) {
   for (const line of text.split('\n')) {
@@ -288,8 +303,9 @@ function readings(raw) {
  *
  * Returns the same as readShare: null when the text holds no shared board,
  * { error } when it holds only a damaged one (or one from a newer version of
- * the game), and otherwise the board. A good copy of a link wins over a
- * damaged one. Links in the text as pasted (with wrapped lines joined) are
+ * the game), and otherwise the board. A good copy of a link wins over one
+ * that fails the quick checks, but only one board is solved: the last that
+ * passes them. Links in the text as pasted (with wrapped lines joined) are
  * tried before links that only show up once it is decoded, and of two links
  * found the same way the last wins, since a copied conversation has its
  * newest message last.
@@ -306,13 +322,19 @@ export function readPastedShare(text) {
   for (const pasted of texts) {
     // Links in the order they appear, a line holding only the part after "#"
     // included.
+    // Each comes with the text after it, to tell whether it was cut off.
     const payloads = [];
-    for (const line of pasted.split('\n')) {
-      for (const [, payload] of line.matchAll(IN_LINK)) payloads.push(payload);
+    const lines = pasted.split('\n');
+    for (const [i, line] of lines.entries()) {
+      const below = ['', ...lines.slice(i + 1)].join('\n');
+      for (const match of line.matchAll(IN_LINK)) {
+        const payload = match[1];
+        payloads.push({ payload, after: line.slice(match.index + 1 + payload.length) + below });
+      }
       const bare = line.trim().replace(/^>+\s*/, '');
-      if (BARE.test(bare)) payloads.push(bare);
+      if (BARE.test(bare)) payloads.push({ payload: bare, after: below });
     }
-    for (const payload of payloads.reverse()) {
+    for (const { payload, after } of payloads.reverse()) {
       // Other sites use "board=" too; ours always say which version they are.
       const version = /(?:^|&)v=([^&]*)/.exec(payload)?.[1];
       if (version === undefined) continue;
@@ -327,7 +349,8 @@ export function readPastedShare(text) {
       // line break) are left off; a link cut off partway is damaged, so a cut
       // time to beat is never read as a shorter one.
       const link = WHOLE_LINK.exec(payload)?.[0];
-      if (!link || cutOrChanged(link, payload.slice(link.length), pasted) || !looksRight(link)) {
+      const rest = payload.slice(link?.length ?? 0);
+      if (!link || cutOrChanged(link, rest, pasted) || (!rest && endCut(link, after)) || !looksRight(link)) {
         problem ??= { error: 'board' };
         continue;
       }

@@ -249,12 +249,18 @@ describe('pasted challenges', () => {
   it('never reads a cut-off time to beat as a shorter one', () => {
     const sent = buildShareUrl(BASE, { puzzle, difficulty: 'medium', ms: 225_000, hints: 13 });
     const at = sent.indexOf('&time=');
-    for (let cut = at; cut < sent.length - 1; cut++) {
+    for (let cut = at; cut <= sent.length - 1; cut++) {
       const preview = `${challengeText('3:45', 13)} ${sent.slice(0, cut)}…`;
       expect(readPastedShare(preview), sent.slice(0, cut)).toEqual({ error: 'board' });
       expect(readPastedShare(`${sent}\n\n${preview}`).challenge).toEqual({ ms: 225_000, hints: 13 });
     }
     expect(readPastedShare(`${sent.slice(0, at + 8)}\n9 more boards`)).toEqual({ error: 'board' });
+  });
+
+  it('does not guess at a hint count broken across lines', () => {
+    const sent = buildShareUrl(BASE, { puzzle, difficulty: 'medium', ms: 225_000, hints: 13 });
+    expect(readPastedShare(`${sent.slice(0, -1)}\n3`)).toEqual({ error: 'board' });
+    expect(readPastedShare(`${url}\n2 more boards tomorrow`).challenge).toEqual({ ms: 225_000, hints: 0 });
   });
 
   it('leaves off letters run onto the end of a link', () => {
