@@ -4,9 +4,9 @@ import { DIFFICULTIES } from './sudoku.js';
 
 const HISTORY_KEY = 'sudoku.history.v1';
 
-export function loadHistory(storage = globalThis.localStorage) {
+export function loadHistory(storage) {
   try {
-    const list = JSON.parse(storage.getItem(HISTORY_KEY));
+    const list = JSON.parse((storage ?? globalThis.localStorage).getItem(HISTORY_KEY));
     return Array.isArray(list) ? list.filter((e) => e && DIFFICULTIES.includes(e.difficulty)) : [];
   } catch {
     return [];
@@ -14,20 +14,20 @@ export function loadHistory(storage = globalThis.localStorage) {
 }
 
 /** Adds a finished game and returns the updated history. */
-export function recordWin({ difficulty, ms, hints }, storage = globalThis.localStorage, now = new Date()) {
+export function recordWin({ difficulty, ms, hints }, storage, now = new Date()) {
   const history = loadHistory(storage);
   history.push({ difficulty, ms: Math.round(ms), hints, at: now.toISOString() });
   try {
-    storage.setItem(HISTORY_KEY, JSON.stringify(history));
+    (storage ?? globalThis.localStorage).setItem(HISTORY_KEY, JSON.stringify(history));
   } catch {
     // Storage full or blocked: the win is still shown, just not remembered.
   }
   return history;
 }
 
-export function clearHistory(storage = globalThis.localStorage) {
+export function clearHistory(storage) {
   try {
-    storage.removeItem(HISTORY_KEY);
+    (storage ?? globalThis.localStorage).removeItem(HISTORY_KEY);
   } catch {
     // Nothing to clear.
   }

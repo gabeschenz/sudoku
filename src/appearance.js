@@ -135,7 +135,12 @@ export function resolveAppearance(settings, systemDark) {
   const same = safeSurface(base.same);
   // The selected row and column while a digit is selected: a step darker than
   // the row and column highlight, which then marks where the digit is ruled out.
-  const cross = safeSurface(mix(line, same, 0.45));
+  // Built from the matching-numbers colour; if a custom choice makes that no
+  // further from the tile than the highlight, step toward the digit colour
+  // instead, so the selected row and column still stand out.
+  const standsOut = (c) => contrast(c, line) >= 1.1 && contrast(c, base.tile) > contrast(line, base.tile);
+  let cross = safeSurface(mix(line, same, 0.45));
+  if (!standsOut(cross)) cross = safeSurface(mix(line, ink, 0.2));
   const tileGiven = safeSurface(mix(base.tile, darkTiles ? '#000000' : base.ink, darkTiles ? 0.18 : 0.07));
   const conflict = safeSurface(mix(base.tile, darkTiles ? '#ff4d5e' : '#e5484d', darkTiles ? 0.3 : 0.25));
   const hint = safeSurface(darkTiles ? '#6e5512' : '#ffd65c');
@@ -193,17 +198,17 @@ export function sanitizeSettings(data) {
   return settings;
 }
 
-export function loadAppearance(storage = globalThis.localStorage) {
+export function loadAppearance(storage) {
   try {
-    return sanitizeSettings(JSON.parse(storage.getItem(KEY)));
+    return sanitizeSettings(JSON.parse((storage ?? globalThis.localStorage).getItem(KEY)));
   } catch {
     return sanitizeSettings(null);
   }
 }
 
-export function saveAppearance(settings, storage = globalThis.localStorage) {
+export function saveAppearance(settings, storage) {
   try {
-    storage.setItem(KEY, JSON.stringify(settings));
+    (storage ?? globalThis.localStorage).setItem(KEY, JSON.stringify(settings));
   } catch {
     // The look still applies for this visit; it just is not remembered.
   }

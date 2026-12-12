@@ -152,14 +152,14 @@ export class Board3D {
    *   noteMarks      - optional Map of cell -> { digit: 'key' | 'remove' } to
    *                    emphasise or cross out individual pencil marks
    *   assists        - optional player settings (see assists.js); crosshair,
-   *                    ruledOut and sameDigit switch those highlights off
-   *                    when false. Missing means on.
+   *                    ruledOut, sameDigit and mistakes switch those
+   *                    highlights off when false. Missing means on.
    */
   update(view) {
     this.view = view;
     const p = this.palette;
     const { values, notes, given, selected, conflicts, hintCell, hidden, tints, noteMarks } = view;
-    const { crosshair = true, ruledOut = true, sameDigit = true } = view.assists ?? {};
+    const { crosshair = true, ruledOut = true, sameDigit = true, mistakes = true } = view.assists ?? {};
     // The selected row and column, plus, for a filled cell, the rows, columns
     // and boxes its digit is ruled out of, so the cells still open to it stand out.
     const shading = boardShading({ values, selected, conflicts, hidden, crosshair, ruledOut });
@@ -170,7 +170,9 @@ export class Board3D {
     for (let i = 0; i < 81; i++) {
       const tile = this.tiles[i];
       const isSelected = i === selected;
-      const isConflict = conflicts.has(i);
+      // Clashes still keep their cells out of the ruled-out shading above;
+      // the player's setting only decides whether they are marked in red.
+      const isConflict = mistakes && conflicts.has(i);
 
       // Highest priority first.
       let color = given[i] ? p.tileGiven : p.tile;

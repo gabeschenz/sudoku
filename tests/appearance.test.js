@@ -81,4 +81,19 @@ describe('appearance', () => {
     for (const id of SCHEME_ORDER.slice(1)) expect(SCHEMES[id].name).toBeTruthy();
     for (const font of Object.values(FONTS)) expect(font.stack).toMatch(/(sans-serif|serif|monospace|cursive)$/);
   });
+
+  it('keeps the selected row and column a step past the highlight, even with custom colours', () => {
+    const cases = [
+      ...SCHEME_ORDER.slice(1).map((scheme) => ({ scheme, custom: {} })),
+      { scheme: 'classic', custom: { same: SCHEMES.classic.colors.line } },
+      { scheme: 'classic', custom: { same: '#ffffff' } },
+      { scheme: 'midnight', custom: { same: SCHEMES.midnight.colors.tile } },
+    ];
+    for (const { scheme, custom } of cases) {
+      const { palette: p } = resolveAppearance({ ...DEFAULT_SETTINGS, scheme, custom }, false);
+      expect(contrast(p.cross, p.line)).toBeGreaterThanOrEqual(1.1);
+      expect(contrast(p.cross, p.tile)).toBeGreaterThan(contrast(p.line, p.tile));
+    }
+  });
 });
+

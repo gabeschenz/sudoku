@@ -292,17 +292,17 @@ export class Game {
 
 const STORAGE_KEY = 'sudoku.save.v1';
 
-export function saveGame(game, storage = globalThis.localStorage) {
+export function saveGame(game, storage) {
   try {
-    if (game.loaded) storage.setItem(STORAGE_KEY, JSON.stringify(game.serialize()));
+    if (game.loaded) (storage ?? globalThis.localStorage).setItem(STORAGE_KEY, JSON.stringify(game.serialize()));
   } catch {
     // Storage can be full or blocked (private browsing); the game still works.
   }
 }
 
-export function loadGame(game, storage = globalThis.localStorage) {
+export function loadGame(game, storage) {
   try {
-    return game.restore(JSON.parse(storage.getItem(STORAGE_KEY)));
+    return game.restore(JSON.parse((storage ?? globalThis.localStorage).getItem(STORAGE_KEY)));
   } catch {
     return false;
   }

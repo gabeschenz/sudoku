@@ -9,7 +9,7 @@ export const ASSISTS = [
   ['ruledOut', "Where a digit can't go", 'Shade the rows, columns and boxes of the selected digit'],
   ['sameDigit', 'Matching digits', 'Highlight every cell and note with the selected digit'],
   ['mistakes', 'Broken rules', 'Show digits that clash in red'],
-  ['tidyNotes', 'Tidy notes', 'Remove a placed digit from the notes around it'],
+  ['tidyNotes', 'Tidy notes', 'Remove a placed digit from the notes around it. Always on with auto-notes'],
   ['counts', 'Digits left', 'Show how many of each digit are left on the number pad'],
   ['timer', 'Timer', 'Show the clock while you play'],
 ];
@@ -28,17 +28,17 @@ export function sanitizeAssists(data) {
 
 const KEY = 'sudoku.assists.v1';
 
-export function loadAssists(storage = globalThis.localStorage) {
+export function loadAssists(storage) {
   try {
-    return sanitizeAssists(JSON.parse(storage.getItem(KEY)));
+    return sanitizeAssists(JSON.parse((storage ?? globalThis.localStorage).getItem(KEY)));
   } catch {
     return sanitizeAssists(null);
   }
 }
 
-export function saveAssists(assists, storage = globalThis.localStorage) {
+export function saveAssists(assists, storage) {
   try {
-    storage.setItem(KEY, JSON.stringify(assists));
+    (storage ?? globalThis.localStorage).setItem(KEY, JSON.stringify(assists));
   } catch {
     // The choice still applies for this visit; it just is not remembered.
   }

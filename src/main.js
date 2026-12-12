@@ -92,7 +92,7 @@ function refresh() {
     notes: game.notes,
     given: game.puzzle.map(Boolean),
     selected: ui.selected,
-    conflicts: assists.mistakes ? game.conflicts() : new Set(),
+    conflicts: game.conflicts(),
     hintCell: ui.hint && ui.hintStage === 'explain' ? ui.hint.cell : -1,
     hidden: ui.paused,
     tints: ui.hintArea ? new Map(ui.hintArea.map((cell) => [cell, 'line'])) : undefined,
@@ -595,12 +595,15 @@ function renderHelpers() {
   for (const button of $('helpers').children) {
     const on = assists[button.dataset.assist];
     button.setAttribute('aria-pressed', String(on));
-    button.lastElementChild.textContent = on ? 'On' : 'Off';
+    // Auto-notes keeps notes current, which includes tidying them.
+    const forced = button.dataset.assist === 'tidyNotes' && !on && game.autoNotes;
+    button.lastElementChild.textContent = forced ? 'On with auto-notes' : on ? 'On' : 'Off';
   }
 }
 
 $('menu-helpers').addEventListener('click', () => {
   menuDialog.close();
+  appearanceDialog.close();
   renderHelpers();
   // Not modal: the board stays visible, so each change shows straight away.
   helpersDialog.show();
@@ -759,6 +762,7 @@ for (const [id, font] of Object.entries(FONTS)) {
 $('colors-reset').addEventListener('click', () => changeAppearance({ custom: {} }));
 $('menu-appearance').addEventListener('click', () => {
   menuDialog.close();
+  helpersDialog.close();
   renderAppearance();
   // Not modal: the board stays visible and usable while colours change.
   appearanceDialog.show();
@@ -899,7 +903,9 @@ setInterval(() => {
   const delta = now - lastTick;
   lastTick = now;
   // The clock only runs while the puzzle is on screen and in play.
-  if (!canPlay() || document.hidden || document.querySelector('dialog[open]')) return;
+  // The settings drawers leave the board in play, so the clock keeps running
+  // while they are open; any other dialog stops it.
+  if (!canPlay() || document.hidden || document.querySelector('dialog[open]:not(.drawer)')) return;
   game.elapsedMs += Math.min(delta, 1000);
   $('timer').textContent = formatTime(game.elapsedMs);
   sinceSave += delta;

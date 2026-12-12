@@ -43,4 +43,22 @@ describe('helper settings', () => {
     expect(loadAssists(broken)).toEqual(DEFAULT_ASSISTS);
     expect(() => saveAssists(DEFAULT_ASSISTS, broken)).not.toThrow();
   });
+
+  it('keeps working when the browser blocks access to storage altogether', () => {
+    // Browsers that block site data throw as soon as localStorage is read.
+    const original = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+    Object.defineProperty(globalThis, 'localStorage', {
+      configurable: true,
+      get() {
+        throw new Error('SecurityError');
+      },
+    });
+    try {
+      expect(loadAssists()).toEqual(DEFAULT_ASSISTS);
+      expect(() => saveAssists(DEFAULT_ASSISTS)).not.toThrow();
+    } finally {
+      if (original) Object.defineProperty(globalThis, 'localStorage', original);
+      else delete globalThis.localStorage;
+    }
+  });
 });
