@@ -315,6 +315,21 @@ describe('pasted challenges', () => {
     expect(readPastedShare(`Monday: ${older}\nToday: ${url.replaceAll('&', '&amp;')}`).puzzle).toEqual(puzzle);
   });
 
+  it('does not open an older board when the newest link stops before its board', () => {
+    const other = generate('easy', mulberry32(5)).puzzle;
+    const older = buildShareUrl(BASE, { puzzle: other, difficulty: 'easy', ms: 100_000, hints: 0 });
+    for (const newest of [`${BASE}#v=1&level=medi…`, `${BASE}#v=1&level=medium&board=…`]) {
+      expect(readPastedShare(`${older}\n${challengeText('3:45')} ${newest}`)).toEqual({ error: 'board' });
+    }
+    const v2 = `${BASE}#v=2&level=medium&board=AbC123xyz&time=225&hints=0`;
+    expect(readPastedShare(`${older}\n${v2}`)).toEqual({ error: 'version' });
+  });
+
+  it('ignores another site\'s board link after a good challenge', () => {
+    const text = `${challengeText('3:45')} ${url}\nsee https://boards.example/b/x#board=12345`;
+    expect(readPastedShare(text).puzzle).toEqual(puzzle);
+  });
+
   it('treats "..." after a link like "…"', () => {
     const sent = buildShareUrl(BASE, { puzzle, difficulty: 'medium', ms: 225_000, hints: 13 });
     expect(readPastedShare(`${sent.slice(0, -1)}...`)).toEqual({ error: 'board' });

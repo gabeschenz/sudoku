@@ -197,27 +197,21 @@ function wordingAgrees(link, wording) {
 
 /**
  * Whether a link that does not read cleanly is still one of ours: it has our
- * level or an 81-digit board, or comes with our wording. Other sites use
- * "board=" in their links too.
+ * level or an 81-digit board, or our wording sits right before it. Other
+ * sites use "board=" in their links too.
  */
-function isOurs(payload, text) {
+function isOurs(payload, wording) {
   const level = /(?:^|&)level=([a-z]+)(?:&|$)/.exec(payload)?.[1];
-  return (
-    DIFFICULTIES.includes(level) || /(?:^|&)board=[0-9]{81}(?:&|$)/.test(payload) || text.includes(OUR_WORDING)
-  );
+  return DIFFICULTIES.includes(level) || /(?:^|&)board=[0-9]{81}(?:&|$)/.test(payload) || Boolean(wording);
 }
 
-/** Whether the text holds one of our links cut off before its board. */
-function cutShort(text) {
-  for (const line of text.split('\n')) {
-    for (const [, run] of line.matchAll(/(?:#|^\s*)(v=1[A-Za-z0-9=&]*)/g)) {
-      if (linkProgress(run) !== 'partial') continue;
-      const level = /&level=([a-z]*)$/.exec(run)?.[1];
-      if (/&level=[a-z]+&/.test(run) || (level && DIFFICULTIES.some((name) => name.startsWith(level)))) return true;
-      if (text.includes(OUR_WORDING)) return true;
-    }
-  }
-  return false;
+/** Whether "v=1..." with no board in it is one of our links, cut off early. */
+function cutBeforeBoard(run, wording) {
+  if (linkProgress(run) !== 'partial') return false;
+  const level = /&level=([a-z]*)$/.exec(run)?.[1];
+  return (
+    /&level=[a-z]+&/.test(run) || (level && DIFFICULTIES.some((name) => name.startsWith(level))) || Boolean(wording)
+  );
 }
 // Our links only use letters, digits, "=" and "&" after the "#". Matching just
 // those leaves out quotes, brackets and full stops that a message app may put
@@ -233,9 +227,6 @@ const WORDING = /I finished this board in ([0-9]{1,2}(?::[0-9]{2}){1,2})(?: with
 // The wording when it ends right before a link: only spaces and the link's
 // own address between them, as challengeText and the share sheet write it.
 const WORDING_BEFORE_LINK = new RegExp(`${WORDING.source}\\s+\\S*$`);
-// Our challenge wording. A link cut off before it shows its level is only
-// taken for ours when this is there too.
-const OUR_WORDING = 'How fast can you finish it?';
 
 /** Whether a link's version names a later version of the game than this one. */
 function isNewerVersion(version) {
@@ -377,66 +368,66 @@ export function readPastedShare(text) {
     problem ??= { error };
     damagedBoard ??= /(?:^|&)board=([0-9]*)/.exec(payload)?.[1] ?? '';
   };
-  {
-    // Links in the order they appear, a line holding only the part after "#"
-    // included.
-    // Each comes with the text after it, to tell whether it was cut off.
-    const payloads = [];
-    const lines = pasted.split('\n');
-    let above = '';
-    for (const [i, line] of lines.entries()) {
-      const below = ['', ...lines.slice(i + 1)].join('\n');
-      for (const match of line.matchAll(IN_LINK)) {
-        const payload = match[1];
-        const start = match.index + 1;
-        payloads.push({ payload, before: above + line.slice(0, start), after: line.slice(start + payload.length) + below });
-      }
-      const bare = line.replace(/^[ \t>]+/, '').trim();
-      if (BARE.test(bare)) {
-        const start = line.indexOf(bare);
-        payloads.push({ payload: bare, before: above + line.slice(0, start), after: line.slice(start + bare.length) + below });
-      }
-      above += `${line}\n`;
+  // Links in the order they appear, each with where it starts in the text:
+  // in a "#..." part, or a line holding only the part after "#".
+  const payloads = [];
+  let lineStart = 0;
+  for (const line of pasted.split('\n')) {
+    const found = [];
+    const add = (payload, start, cut = false) => found.push({ payload, cut, at: lineStart + start });
+    for (const match of line.matchAll(IN_LINK)) add(match[1], match.index + 1);
+    // One of ours cut off before its board shows only "v=1&level=...".
+    for (const match of line.matchAll(/#(v=1[A-Za-z0-9=&]*)/g)) {
+      if (!match[1].includes('board=')) add(match[1], match.index + 1, true);
     }
-    for (const { payload, before, after } of payloads.reverse()) {
-      // Other sites use "board=" too; ours always say which version they are.
-      const version = /(?:^|&)v=([^&]*)/.exec(payload)?.[1];
-      if (version !== VERSION) {
-        // A newer version of ours may write its board another way, so its
-        // time to beat also marks it as ours.
-        const ours = isOurs(payload, pasted) || /(?:^|&)(?:time|hints)=/.test(payload);
-        if (ours) failed(payload, isNewerVersion(version) ? 'version' : 'board');
-        continue;
-      }
-      // The link as buildShareUrl wrote it. Letters run onto its end (a lost
-      // line break) are left off; a link cut off partway is damaged, so a cut
-      // time to beat is never read as a shorter one.
-      const link = WHOLE_LINK.exec(payload)?.[0];
-      const rest = payload.slice(link?.length ?? 0);
-      // The wording of the same message, when it sits right before the link.
-      const wording = WORDING_BEFORE_LINK.exec(before.slice(-200));
-      if (
-        !link ||
-        cutOrChanged(link, rest, wording) ||
-        // Wording that agrees already vouches for the hint count.
-        (!rest && !wording && endCut(link, after)) ||
-        !wordingAgrees(link, wording) ||
-        !looksRight(link)
-      ) {
-        if (link || isOurs(payload, pasted)) failed(payload, 'board');
-        continue;
-      }
-      if (damagedBoard !== null && !/board=([0-9]{81})/.exec(link)[1].startsWith(damagedBoard)) continue;
-      if (solved.has(link)) continue;
-      if (solved.size >= MAX_SOLVED) break;
-      solved.add(link);
-      const shared = readShare(link);
-      if (!shared) continue;
-      if (!shared.error) return shared;
-      failed(link, shared.error);
-    }
+    const bare = line.replace(/^[ \t>]+/, '').trim();
+    if (BARE.test(bare)) add(bare, line.indexOf(bare));
+    else if (/^v=1[A-Za-z0-9=&]*$/.test(bare)) add(bare, line.indexOf(bare), true);
+    payloads.push(...found.sort((a, b) => a.at - b.at));
+    lineStart += line.length + 1;
   }
-  if (problem) return problem;
-  if (cutShort(pasted)) return { error: 'board' };
-  return null;
+  for (const { payload, cut, at } of payloads.reverse()) {
+    // The wording of the same message, when it sits right before the link.
+    const wording = WORDING_BEFORE_LINK.exec(pasted.slice(Math.max(0, at - 200), at));
+    if (cut) {
+      if (cutBeforeBoard(payload, wording)) failed(payload, 'board');
+      continue;
+    }
+    // Other sites use "board=" too; ours always say which version they are.
+    const version = /(?:^|&)v=([^&]*)/.exec(payload)?.[1];
+    if (version !== VERSION) {
+      // A newer version of ours may write its board another way, so its
+      // time to beat also marks it as ours.
+      const ours = isOurs(payload, wording) || /(?:^|&)(?:time|hints)=/.test(payload);
+      if (ours) failed(payload, isNewerVersion(version) ? 'version' : 'board');
+      continue;
+    }
+    // The link as buildShareUrl wrote it. Letters run onto its end (a lost
+    // line break) are left off; a link cut off partway is damaged, so a cut
+    // time to beat is never read as a shorter one.
+    const link = WHOLE_LINK.exec(payload)?.[0];
+    const rest = payload.slice(link?.length ?? 0);
+    if (
+      !link ||
+      cutOrChanged(link, rest, wording) ||
+      // Wording that agrees already vouches for the hint count.
+      (!rest && !wording && endCut(link, pasted.slice(at + payload.length, at + payload.length + 200))) ||
+      !wordingAgrees(link, wording) ||
+      !looksRight(link)
+    ) {
+      if (link || isOurs(payload, wording)) failed(payload, 'board');
+      continue;
+    }
+    // Too little of the damaged board is left to tell it apart: stop there.
+    if (damagedBoard !== null && damagedBoard.length < 9) break;
+    if (damagedBoard !== null && !/board=([0-9]{81})/.exec(link)[1].startsWith(damagedBoard)) continue;
+    if (solved.has(link)) continue;
+    if (solved.size >= MAX_SOLVED) break;
+    solved.add(link);
+    const shared = readShare(link);
+    if (!shared) continue;
+    if (!shared.error) return shared;
+    failed(link, shared.error);
+  }
+  return problem;
 }
