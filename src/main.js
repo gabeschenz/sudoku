@@ -519,9 +519,18 @@ function showPasteError(text) {
 
 const NO_LINK = 'There is no challenge link in that text. Copy the whole message or link your friend sent, then paste it again.';
 
+// Checking a board means solving it, so the last answer is kept for the
+// next keystroke or press of Play.
+let lastPaste = { text: null, shared: null };
+function readPasteBox() {
+  const text = $('paste-text').value;
+  if (text !== lastPaste.text) lastPaste = { text, shared: readPastedShare(text) };
+  return lastPaste.shared;
+}
+
 /** Under the box, says which board the pasted text holds, before it is played. */
 function showPasteFound() {
-  const shared = readPastedShare($('paste-text').value);
+  const shared = readPasteBox();
   const found = shared && !shared.error ? describeShare(shared) : '';
   $('paste-found').textContent = found;
   $('paste-found').hidden = !found;
@@ -537,7 +546,8 @@ function playPasted() {
     offerSharedBoard(shared);
     return;
   }
-  showPasteError(shared ? DAMAGED_LINK : NO_LINK);
+  if (!$('paste-text').value.trim()) showPasteError('Paste the message or link your friend sent into the box first.');
+  else showPasteError(shared ? DAMAGED_LINK : NO_LINK);
 }
 
 // Each opening of the box gets a number, so a clipboard answer that arrives
@@ -560,9 +570,9 @@ function openPaste() {
   navigator.clipboard?.readText?.().then(
     (text) => {
       if (request !== pasteRequest || !pasteDialog.open || $('paste-text').value) return;
-      const shared = readPastedShare(text);
-      if (!shared) return;
+      if (!readPastedShare(text)) return;
       $('paste-text').value = text.trim();
+      const shared = readPasteBox();
       if (shared.error) showPasteError(DAMAGED_LINK);
       else showPasteFound();
     },

@@ -184,9 +184,20 @@ describe('pasted challenges', () => {
     expect(readPastedShare(`${challengeText('3:45')} ${cut}`)).toEqual({ error: 'board' });
   });
 
-  it('reads a link whose "#" part an app re-encoded', () => {
-    const encoded = url.replace('level=medium', 'level%3Dmedium').replace('v=1', 'v=1');
-    expect(readPastedShare(encoded).puzzle).toEqual(puzzle);
+  it('reads a link that an app re-encoded or wrapped in another link', () => {
+    const encodedAmp = url.replaceAll('&', '%26');
+    const encodedEq = url.replace('board=', 'board%3D');
+    const wrapped = `https://safelinks.example/?url=${encodeURIComponent(url)}&data=1`;
+    for (const text of [encodedAmp, encodedEq, wrapped]) {
+      const shared = readPastedShare(`Beat this ${text}`);
+      expect(shared.puzzle).toEqual(puzzle);
+      expect(shared.difficulty).toBe('medium');
+      expect(shared.challenge).toEqual({ ms: 225_000, hints: 0 });
+    }
+  });
+
+  it('ignores links that name a version we do not know', () => {
+    expect(readPastedShare(`https://other.example/#v=3&board=abc`)).toBeNull();
   });
 
   it('skips an unrelated "#board=" link to find ours later in the text', () => {

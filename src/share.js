@@ -136,17 +136,26 @@ export function compareTimes(yourMs, theirMs) {
 // Text longer than this is not looked through at all (a whole copied page,
 // say). A real challenge message is a few hundred characters.
 const MAX_PASTE_LENGTH = 20_000;
-// Our links only use letters, digits, "=" and "&" after the "#" (plus "%" and
-// "+" if an app re-encodes them; readShare decodes those as a tapped link
-// would). Matching just those leaves out quotes, brackets and full stops that
-// a message app may put around or after the link.
-const PAYLOAD = '[A-Za-z0-9=&%+]*';
+// Our links only use letters, digits, "=" and "&" after the "#". Matching just
+// those leaves out quotes, brackets and full stops that a message app may put
+// around or after the link. Links an app re-encoded (%26 for "&", or a whole
+// link wrapped inside another) are decoded first; see readPastedShare.
+const PAYLOAD = '[A-Za-z0-9=&]*';
 const IN_LINK = new RegExp(`#(${PAYLOAD}\\bboard=${PAYLOAD})`, 'g');
 const BARE = new RegExp(`^${PAYLOAD}\\bboard=${PAYLOAD}$`);
 // Only text that names our version is treated as a share; other sites use
 // "board=" too.
-const CUT_SHORT = /#v=\d+&level=/;
-const isOurs = (payload) => /(^|&)v=/.test(payload);
+const CUT_SHORT = /#v=1&level=/;
+const isOurs = (payload) => /(^|&)v=1(&|$)/.test(payload);
+
+/** The text with %-escapes undone, or the text as it was when they are broken. */
+function decoded(text) {
+  try {
+    return decodeURIComponent(text);
+  } catch {
+    return text;
+  }
+}
 
 /**
  * Finds a shared board in pasted text: the challenge message with its link,
@@ -157,15 +166,18 @@ const isOurs = (payload) => /(^|&)v=/.test(payload);
  * { error } when it holds a damaged one, and otherwise the board.
  */
 export function readPastedShare(text) {
-  const pasted = String(text ?? '').trim();
-  if (!pasted || pasted.length > MAX_PASTE_LENGTH) return null;
-  // The link's "#..." part, wherever it sits in the message.
-  for (const [, payload] of pasted.matchAll(IN_LINK)) {
-    if (isOurs(payload)) return readShare(payload);
+  const raw = String(text ?? '').trim();
+  if (!raw || raw.length > MAX_PASTE_LENGTH) return null;
+  // Most links arrive as sent; a re-encoded one is read once decoded.
+  for (const pasted of new Set([raw, decoded(raw)])) {
+    // The link's "#..." part, wherever it sits in the message.
+    for (const [, payload] of pasted.matchAll(IN_LINK)) {
+      if (isOurs(payload)) return readShare(payload);
+    }
+    // The bare "v=1&level=...&board=..." part on its own.
+    if (BARE.test(pasted) && isOurs(pasted)) return readShare(pasted);
   }
-  // The bare "v=1&level=...&board=..." part on its own.
-  if (BARE.test(pasted) && isOurs(pasted)) return readShare(pasted);
   // One of our links cut short before its board.
-  if (CUT_SHORT.test(pasted)) return { error: 'board' };
+  if (CUT_SHORT.test(raw) || CUT_SHORT.test(decoded(raw))) return { error: 'board' };
   return null;
 }

@@ -866,7 +866,7 @@ summary {
   display: block;
   width: 100%;
   box-sizing: border-box;
-  margin-top: 8px;
+  margin: 8px 0;
   padding: 8px 10px;
   border: 1px solid var(--border);
   border-radius: 10px;
