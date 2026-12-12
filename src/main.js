@@ -610,7 +610,7 @@ for (const [id, label, about] of ASSISTS) {
     saveAssists(assists);
     // A time-to-beat message already showing goes with the clock.
     const shownTime = game.challenge && ui.message.includes(formatTime(game.challenge.ms));
-    if (id === 'timer' && !assists.timer && shownTime) ui.message = '';
+    if (id === 'timer' && !assists.timer && shownTime) ui.message = sharedMessage({ challenge: game.challenge });
     game.tidyNotes = assists.tidyNotes;
     renderHelpers();
     refresh();
@@ -883,15 +883,16 @@ const ARROWS = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowR
 window.addEventListener('keydown', (event) => {
   if (document.querySelector('dialog[open]:not(.drawer)') || event.altKey) return;
   const key = event.key;
-  // Escape closes a settings drawer. While the focus is inside one, keys stay
-  // with the drawer (its buttons, fields and scrolling); elsewhere they play.
+  // Escape closes a settings drawer. While the focus is inside one, its fields
+  // and the arrow keys (for scrolling) stay with the drawer; digits and the
+  // other game keys still play.
+  const inDrawer = event.target.closest?.('dialog.drawer');
   if (drawerOpen() && key === 'Escape') {
-    const inDrawer = event.target.closest?.('dialog.drawer');
     closeDrawers();
     if (inDrawer) $('menu').focus();
     return;
   }
-  if (event.target.closest?.('dialog.drawer')) return;
+  if (inDrawer && (key in ARROWS || event.target.matches('input, select, textarea'))) return;
   const command = event.ctrlKey || event.metaKey;
 
   if (command) {
