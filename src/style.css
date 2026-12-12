@@ -648,6 +648,34 @@ dialog h3 {
   }
 }
 
+/* --- helpers -------------------------------------------------------------- */
+
+.helpers {
+  margin-top: 12px;
+}
+
+.helpers button {
+  align-items: center;
+}
+
+.helpers button span {
+  display: grid;
+  gap: 2px;
+}
+
+.helpers button span small {
+  text-align: left;
+}
+
+.helpers .state {
+  flex: none;
+  font-weight: 600;
+}
+
+.helpers button[aria-pressed='true'] .state {
+  color: var(--accent);
+}
+
 .schemes {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(88px, 1fr));

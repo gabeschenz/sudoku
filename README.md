@@ -32,6 +32,13 @@ viewed straight-on so the grid stays square.
   [Sharing a board](#sharing-a-board).
 - **Play history**: wins, best time, and average time per level, stored on
   the device.
+- **Helpers you can turn off** in Menu > Helpers, for players who want less
+  help: the selected row and column, the shading of where a digit can't go,
+  matching-digit highlights, red marking of digits that clash, automatic note
+  tidying, the digits-left counts on the number pad, and the on-screen timer.
+  All are on until you change them, and the choice is remembered on the
+  device. A hidden timer keeps running, so play history and shared boards
+  still get a time, and turning a helper off never changes the hint count.
 - **Appearance settings**: eight color schemes, custom colors, and six fonts.
   Digit colors are corrected automatically if a custom choice would make
   them unreadable.
@@ -113,6 +120,7 @@ Dependabot proposes updates weekly.
 | `src/game.js` | Game state, moves, undo/redo, saving |
 | `src/board3d.js` | three.js board rendering and animation |
 | `src/appearance.js` | Color schemes, fonts, and the readability guard |
+| `src/assists.js` | Helper settings (Menu > Helpers): which helpers are on |
 | `src/tutorial.js` | Tutorial lessons (examples in `src/tutorial-data.js`) |
 | `src/history.js` | Play history |
 | `src/share.js` | Share links: building them, checking them, comparing times |

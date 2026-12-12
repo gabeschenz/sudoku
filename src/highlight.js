@@ -9,6 +9,8 @@ import { UNITS, boxOf, colOf, rowOf } from './sudoku.js';
  *   selected  - selected cell index, or -1
  *   conflicts - Set of cells that break a rule
  *   hidden    - true while paused, when nothing may give away where digits are
+ *   crosshair - false to leave out the selected row and column (a player setting)
+ *   ruledOut  - false to leave out the cells the digit is ruled out of (a player setting)
  *
  * Returns:
  *   digit   - the selected cell's digit, or 0 (also 0 while hidden)
@@ -19,19 +21,19 @@ import { UNITS, boxOf, colOf, rowOf } from './sudoku.js';
  *             digit can still go. Empty once all nine copies are placed, so a
  *             finished digit does not tint the whole board.
  */
-export function boardShading({ values, selected, conflicts, hidden = false }) {
+export function boardShading({ values, selected, conflicts, hidden = false, crosshair = true, ruledOut = true }) {
   const line = new Set();
   const blocked = new Set();
   if (selected < 0) return { digit: 0, line, blocked };
 
   const selRow = rowOf(selected);
   const selCol = colOf(selected);
-  for (let i = 0; i < 81; i++) {
+  for (let i = 0; crosshair && i < 81; i++) {
     if (rowOf(i) === selRow || colOf(i) === selCol) line.add(i);
   }
 
   const digit = hidden ? 0 : values[selected];
-  if (!digit) return { digit, line, blocked };
+  if (!digit || !ruledOut) return { digit, line, blocked };
 
   // Entries that break a rule are left out: one of them is wrong, and shading
   // from the wrong one would mark cells closed that are really still open.

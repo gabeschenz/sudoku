@@ -71,4 +71,30 @@ describe('board shading', () => {
     expect(line.size).toBe(17);
     expect(blocked.size).toBe(0);
   });
+
+  it('leaves out the selected row and column when that helper is off', () => {
+    const values = board([[0, 0, 7], [4, 8, 7]]);
+    const { digit, line, blocked } = boardShading({
+      values,
+      selected: cell(0, 0),
+      conflicts: findConflicts(values),
+      crosshair: false,
+    });
+    expect(digit).toBe(7);
+    expect(line.size).toBe(0);
+    expect(blocked.has(cell(4, 0))).toBe(true); // ruled-out shading still there
+  });
+
+  it('leaves out the ruled-out cells when that helper is off', () => {
+    const values = board([[0, 0, 7], [4, 8, 7]]);
+    const { digit, line, blocked } = boardShading({
+      values,
+      selected: cell(0, 0),
+      conflicts: findConflicts(values),
+      ruledOut: false,
+    });
+    expect(digit).toBe(7); // still known, for matching-digit highlights
+    expect(line.size).toBe(17);
+    expect(blocked.size).toBe(0);
+  });
 });

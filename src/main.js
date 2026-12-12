@@ -11,6 +11,7 @@ import {
   resolveAppearance,
   saveAppearance,
 } from './appearance.js';
+import { ASSISTS, loadAssists, saveAssists } from './assists.js';
 import { Board3D } from './board3d.js';
 import { Game, loadGame, saveGame } from './game.js';
 import { clearHistory, loadHistory, recordWin, summarize } from './history.js';
@@ -28,6 +29,9 @@ const LEVEL_INFO = {
 };
 
 const game = new Game();
+// Helpers the player can switch off in Menu > Helpers; all on by default.
+const assists = loadAssists();
+game.tidyNotes = assists.tidyNotes;
 const board = new Board3D($('board'), { onSelect: selectCell });
 
 const ui = {
@@ -88,14 +92,21 @@ function refresh() {
     notes: game.notes,
     given: game.puzzle.map(Boolean),
     selected: ui.selected,
-    conflicts: game.conflicts(),
+    conflicts: assists.mistakes ? game.conflicts() : new Set(),
     hintCell: ui.hint && ui.hintStage === 'explain' ? ui.hint.cell : -1,
     hidden: ui.paused,
     tints: ui.hintArea ? new Map(ui.hintArea.map((cell) => [cell, 'line'])) : undefined,
+    assists,
   });
 
   const left = game.remainingCounts();
   for (let d = 1; d <= 9; d++) {
+    if (!assists.counts) {
+      padButtons[d].classList.remove('done');
+      padButtons[d].lastElementChild.textContent = '';
+      padButtons[d].setAttribute('aria-label', String(d));
+      continue;
+    }
     padButtons[d].classList.toggle('done', left[d] <= 0);
     padButtons[d].lastElementChild.textContent = left[d] > 0 ? `${left[d]} left` : 'done';
     padButtons[d].setAttribute('aria-label', `${d}, ${Math.max(left[d], 0)} left`);
@@ -116,6 +127,8 @@ function refresh() {
   $('target-time').textContent = target ? formatTime(target.ms) : '';
   $('target').setAttribute('aria-label', target ? `Time to beat: ${formatTime(target.ms)}` : '');
   $('timer').textContent = formatTime(game.elapsedMs);
+  // A hidden clock keeps running, for play history and shared boards.
+  $('timer').hidden = !assists.timer;
   $('paused').hidden = !ui.paused;
   $('pause').setAttribute('aria-label', ui.paused ? 'Resume game' : 'Pause game');
   $('pause-icon').setAttribute('d', ui.paused ? 'M8 5v14l11-7z' : 'M7 5h3v14H7zM14 5h3v14h-3z');
@@ -550,6 +563,49 @@ $('menu').addEventListener('click', () => {
   menuDialog.showModal();
 });
 $('menu-close').addEventListener('click', () => menuDialog.close());
+
+// --- helpers -----------------------------------------------------------------
+
+const helpersDialog = $('helpers-dialog');
+
+for (const [id, label, about] of ASSISTS) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.dataset.assist = id;
+  const text = document.createElement('span');
+  const name = document.createElement('b');
+  name.textContent = label;
+  const detail = document.createElement('small');
+  detail.textContent = about;
+  text.append(name, detail);
+  const state = document.createElement('small');
+  state.className = 'state';
+  button.append(text, state);
+  button.addEventListener('click', () => {
+    assists[id] = !assists[id];
+    saveAssists(assists);
+    game.tidyNotes = assists.tidyNotes;
+    renderHelpers();
+    refresh();
+  });
+  $('helpers').append(button);
+}
+
+function renderHelpers() {
+  for (const button of $('helpers').children) {
+    const on = assists[button.dataset.assist];
+    button.setAttribute('aria-pressed', String(on));
+    button.lastElementChild.textContent = on ? 'On' : 'Off';
+  }
+}
+
+$('menu-helpers').addEventListener('click', () => {
+  menuDialog.close();
+  renderHelpers();
+  // Not modal: the board stays visible, so each change shows straight away.
+  helpersDialog.show();
+});
+$('helpers-close').addEventListener('click', () => helpersDialog.close());
 
 $('menu-install').addEventListener('click', async () => {
   if (installPrompt) {

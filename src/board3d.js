@@ -151,14 +151,21 @@ export class Board3D {
    *                    the usual highlighting (used by the tutorial)
    *   noteMarks      - optional Map of cell -> { digit: 'key' | 'remove' } to
    *                    emphasise or cross out individual pencil marks
+   *   assists        - optional player settings (see assists.js); crosshair,
+   *                    ruledOut and sameDigit switch those highlights off
+   *                    when false. Missing means on.
    */
   update(view) {
     this.view = view;
     const p = this.palette;
     const { values, notes, given, selected, conflicts, hintCell, hidden, tints, noteMarks } = view;
+    const { crosshair = true, ruledOut = true, sameDigit = true } = view.assists ?? {};
     // The selected row and column, plus, for a filled cell, the rows, columns
     // and boxes its digit is ruled out of, so the cells still open to it stand out.
-    const { digit: selDigit, line, blocked } = boardShading({ values, selected, conflicts, hidden });
+    const shading = boardShading({ values, selected, conflicts, hidden, crosshair, ruledOut });
+    const { line, blocked } = shading;
+    // The digit whose other copies (and pencil marks) are highlighted.
+    const selDigit = sameDigit ? shading.digit : 0;
 
     for (let i = 0; i < 81; i++) {
       const tile = this.tiles[i];
@@ -172,7 +179,9 @@ export class Board3D {
       else if (isSelected) color = p.selected;
       else if (isConflict) color = p.conflict;
       else if (selDigit && values[i] === selDigit) color = p.same;
-      else if (line.has(i)) color = selDigit ? p.cross : p.line;
+      // The selected row and column take a darker shade only when the
+      // ruled-out shading is there for them to stand out from.
+      else if (line.has(i)) color = blocked.size ? p.cross : p.line;
       else if (blocked.has(i)) color = p.line;
 
       tile.targetColor.set(color);

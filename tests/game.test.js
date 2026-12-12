@@ -103,6 +103,32 @@ describe('Game moves', () => {
   });
 });
 
+describe('note tidying', () => {
+  const setup = () => {
+    const game = newGame();
+    const [cell] = emptyCells(game);
+    const peer = PEERS[cell].find((p) => !game.values[p]);
+    const d = game.solution[cell];
+    game.toggleNote(peer, d);
+    return { game, cell, peer, d };
+  };
+
+  it('leaves related notes alone when the player turns tidying off', () => {
+    const { game, cell, peer, d } = setup();
+    game.tidyNotes = false;
+    game.setValue(cell, d);
+    expect(game.hasNote(peer, d)).toBe(true);
+  });
+
+  it('still tidies while auto-notes is on, since auto-notes keeps notes current', () => {
+    const { game, cell, peer, d } = setup();
+    game.tidyNotes = false;
+    game.autoNotes = true;
+    game.setValue(cell, d);
+    expect(game.hasNote(peer, d)).toBe(false);
+  });
+});
+
 describe('auto-notes', () => {
   const candidates = (game) => [...computeCandidates(game.values)];
 
