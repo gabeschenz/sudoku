@@ -42,6 +42,7 @@ const ui = {
   hintArea: null, // cells highlighted by a nudge
   paused: false,
   message: '',
+  shareNote: null, // { build, text }: the shared-board message, rebuilt when the timer is switched
 };
 
 // --- appearance --------------------------------------------------------------
@@ -476,9 +477,17 @@ function sharedMessage(shared) {
   return `Time to beat: ${formatTime(shared.challenge.ms)}. The clock is running.`;
 }
 
+/** Shows a shared-board message that is rebuilt if the Timer helper changes. */
+function setShareMessage(build) {
+  ui.shareNote = { build, text: build() };
+  ui.message = ui.shareNote.text;
+}
+
 function playShared(shared) {
+  // A settings drawer would cover the pad while the new board's clock runs.
+  closeDrawers();
   game.startShared(shared);
-  ui.message = sharedMessage(shared);
+  setShareMessage(() => sharedMessage(shared));
   refresh();
 }
 
@@ -501,7 +510,7 @@ function offerSharedBoard(shared) {
   // The same board, already under way: keep the progress, add the time to beat.
   if (game.isPuzzle(shared.puzzle) && !game.completed) {
     if (shared.challenge) game.challenge = shared.challenge;
-    ui.message = describeShare(shared);
+    setShareMessage(() => describeShare(shared));
     refresh();
     saveGame(game);
     return;
@@ -526,7 +535,6 @@ function offerSharedBoard(shared) {
 function openSharedLink() {
   const shared = readShare(location.hash);
   if (!shared) return false;
-  closeDrawers();
   // A link tapped while the paste box is open replaces what was pasted.
   if (pasteDialog.open) pasteDialog.close();
   // Take the board out of the address so a reload does not open it again.
@@ -632,7 +640,13 @@ function openPaste() {
         showPasteError(shareProblem(shared));
         return;
       }
-      $('paste-text').value = text.trim();
+      // With the Timer helper off, the box gets just the link, so the friend's
+      // time in their message stays out of view.
+      const { puzzle, difficulty, challenge } = shared;
+      $('paste-text').value =
+        assists.timer || shared.error || !challenge
+          ? text.trim()
+          : buildShareUrl(location.href, { puzzle, difficulty, ms: challenge.ms, hints: challenge.hints });
       lastPaste = { text: $('paste-text').value, shared };
       if (shared.error) showPasteError(shareProblem(shared));
       else showPasteFound();
@@ -734,9 +748,9 @@ for (const [id, label, about] of ASSISTS) {
   button.addEventListener('click', () => {
     assists[id] = !assists[id];
     saveAssists(assists);
-    // A time-to-beat message already showing goes with the clock.
-    const shownTime = game.challenge && ui.message.includes(formatTime(game.challenge.ms));
-    if (id === 'timer' && !assists.timer && shownTime) ui.message = sharedMessage({ challenge: game.challenge });
+    // A shared-board message still showing follows the clock: with the
+    // timer off it leaves out the friend's time, and with it on it gives it.
+    if (id === 'timer' && ui.shareNote && ui.message === ui.shareNote.text) setShareMessage(ui.shareNote.build);
     game.tidyNotes = assists.tidyNotes;
     renderHelpers();
     refresh();
