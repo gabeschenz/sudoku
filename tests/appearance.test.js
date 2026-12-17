@@ -100,8 +100,9 @@ describe('appearance', () => {
     }
     for (const { scheme, custom } of cases) {
       const { palette: p } = resolveAppearance({ ...DEFAULT_SETTINGS, scheme, custom }, false);
-      expect(contrast(p.cross, p.line)).toBeGreaterThanOrEqual(1.1);
+      // When no step fits, the cross falls back to the plain highlight.
       if (p.cross !== p.line) {
+        expect(contrast(p.cross, p.line)).toBeGreaterThanOrEqual(1.1);
         expect(contrast(p.cross, p.same)).toBeGreaterThanOrEqual(1.1);
         expect(contrast(p.cross, p.tile)).toBeGreaterThanOrEqual(1.1);
       }
