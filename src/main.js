@@ -744,6 +744,8 @@ for (const [id, label, about] of ASSISTS) {
   text.append(name, detail);
   const state = document.createElement('small');
   state.className = 'state';
+  // aria-pressed already tells screen readers the state.
+  state.setAttribute('aria-hidden', 'true');
   button.append(text, state);
   button.addEventListener('click', () => {
     assists[id] = !assists[id];
