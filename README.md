@@ -27,7 +27,8 @@ viewed straight-on so the grid stays square.
 - **Challenge a friend**: after you solve a board, send it with your time,
   for example "I finished this board in 3:45. How fast can you finish it?".
   Your friend opens the link and plays the exact same board, with your time
-  shown as the one to beat and a comparison when they finish. See
+  shown as the one to beat and a comparison when they finish. On an iPhone
+  home screen app, they paste the message in with **Paste a challenge**. See
   [Sharing a board](#sharing-a-board).
 - **Play history**: wins, best time, and average time per level, stored on
   the device.
@@ -92,9 +93,17 @@ Anyone can edit a link, so the game checks it before use: the board must be
 be sensible. A link that fails any check is not opened, and the game says so.
 If you already have a puzzle under way, the game asks before replacing it.
 
-The link opens the game in the browser. An installed copy (from the home
-screen) keeps its own saved games on some phones, iPhone in particular, so a
-challenge opened from a message plays in the browser.
+A tapped link opens the game in the browser. On Android, Chrome can hand it
+to the installed app. On iPhone a home screen app never opens links, and it
+keeps its own saved games apart from Safari, so the friend uses **Paste a
+challenge** instead: copy the message (or just the link), open the app, and
+choose Menu > Paste a challenge, or "Got a challenge from a friend?" on the
+New game screen. A box opens and, once the phone allows it, fills in from the
+clipboard and says which board it found; **Play this board** starts it. If the
+clipboard is refused or holds something else, paste into the box by hand.
+The pasted link has to be whole, as the game sends it; one that a message
+app cut off or broke across lines is reported as damaged. The board then gets
+the same checks as a tapped link.
 
 ## Security
 

@@ -79,7 +79,7 @@ export function readShare(hash) {
     return { error: 'unreadable' };
   }
   if (!params.has('board')) return null;
-  if (params.get('v') !== VERSION) return { error: 'version' };
+  if (params.get('v') !== VERSION) return { error: isNewerVersion(params.get('v')) ? 'version' : 'unreadable' };
 
   const board = params.get('board');
   if (!/^[0-9]{81}$/.test(board)) return { error: 'board' };
@@ -131,4 +131,117 @@ export function compareTimes(yourMs, theirMs) {
   const gap = Math.abs(yours - theirs) * 1000;
   if (yours === theirs) return { winner: 'tie', gap: 0 };
   return { winner: yours < theirs ? 'you' : 'them', gap };
+}
+
+// Text longer than this holding one of our links gets a request to copy just
+// the link (a whole copied page, say). A real challenge message is a few
+// hundred characters.
+const MAX_PASTE_LENGTH = 4_000;
+
+// A link in pasted text: "v=" and what follows it, after a "#" or at the
+// start of a line (when only the part after "#" was pasted). Our links only
+// use letters, digits, "=" and "&" there, which leaves out quotes, brackets
+// and full stops that a message app may put around or after the link.
+const PASTED_LINK = /(?:#|^[ \t>]*)(v=[A-Za-z0-9=&]*)/gm;
+// A challenge link as buildShareUrl writes it, with its time to beat.
+const WHOLE_LINK = /^v=1&level=[a-z]+&board=[0-9]{81}&time=[1-9][0-9]{0,5}&hints=(?:0|[1-9][0-9]?)/;
+// The challenge wording when it ends right before a link, with the time and
+// hint count it states.
+const WORDING_BEFORE_LINK =
+  /I finished this board in ([0-9]{1,2}(?::[0-9]{2}){1,2})(?: with ([0-9]{1,2}) hints?)?\. How fast can you finish it\?\s+\S*$/;
+
+/**
+ * Whether a link found in pasted text is ours: other sites use "#v=" too.
+ * Ours go on with "&level=" and one of our level names, or are cut off
+ * partway through those. (One cut off before its "&" cannot be told apart
+ * from another site's, so it is not counted.)
+ */
+function isOurs(payload) {
+  const rest = payload.replace(/^v=[0-9]+/, '');
+  if (rest !== '' && '&level='.startsWith(rest)) return true;
+  const level = /^&level=([a-z]+)(&|$)/.exec(rest);
+  return Boolean(level) && DIFFICULTIES.some((name) => (level[2] ? name === level[1] : name.startsWith(level[1])));
+}
+
+/** Whether a link's version names a later version of the game than this one. */
+function isNewerVersion(version) {
+  return /^[0-9]{1,6}$/.test(version ?? '') && Number(version) > Number(VERSION);
+}
+
+/**
+ * Whether the challenge wording right before a link, if there is any, states
+ * the same time and hint count as the link. They are written together, so a
+ * difference means the link lost digits on the way (a cut-off hint count,
+ * say, which the link alone cannot show).
+ */
+function wordingAgrees(link, wording) {
+  if (!wording) return true;
+  const params = new URLSearchParams(link);
+  const seconds = wording[1].split(':').reduce((total, part) => total * 60 + Number(part), 0);
+  // The link caps the hint count at MAX_HINTS; the wording does not.
+  const hints = Math.min(Number(wording[2] ?? 0), MAX_HINTS);
+  return Math.abs(seconds - Number(params.get('time'))) <= 1 && hints === Number(params.get('hints'));
+}
+
+/**
+ * Finds a shared board in pasted text: the challenge message with its link,
+ * the link alone, or just the part after "#". This is how a board reaches a
+ * copy installed on an iPhone home screen, which never opens links itself.
+ *
+ * Only the last link of ours in the text is read, since a copied
+ * conversation has its newest message last. It has to be a whole challenge
+ * link as the game sends it: one cut off, broken across lines or otherwise
+ * changed is reported as damaged rather than guessed at. The one cut that
+ * cannot always be seen is a two-digit hint count cut to one digit with no
+ * "…" after it and no challenge wording before it to check against. Two changes are undone first, since they
+ * never alter a whole link: "&amp;" for "&" (copied out of a mail's HTML)
+ * and %-escapes (a link re-encoded, or wrapped inside a mail scanner's link).
+ *
+ * Returns the same as readShare: null when the text holds no shared board,
+ * { error } when the link is damaged or from a newer version of the game,
+ * and otherwise the board.
+ */
+export function readPastedShare(text) {
+  const raw = String(text ?? '').trim();
+  if (!raw) return null;
+  const pasted = raw
+    .replace(/&amp;/gi, '&')
+    // Each run of escapes on its own, so a stray "100%" elsewhere does no harm.
+    .replace(/(?:%[0-9A-Fa-f]{2})+/g, (run) => {
+      try {
+        return decodeURIComponent(run);
+      } catch {
+        return run;
+      }
+    });
+
+  const found = [...pasted.matchAll(PASTED_LINK)].filter((match) => isOurs(match[1])).at(-1);
+  if (!found) return null;
+  if (raw.length > MAX_PASTE_LENGTH) return { error: 'paste-too-long' };
+  const payload = found[1];
+  const start = found.index + found[0].length - payload.length;
+
+  const version = /^v=([^&]*)/.exec(payload)[1];
+  if (version !== VERSION) return { error: isNewerVersion(version) ? 'version' : 'board' };
+
+  const link = WHOLE_LINK.exec(payload)?.[0];
+  // What follows the link: only another link's own parts may run on from it
+  // (a mail scanner's "&data=..."), not digits or letters it lost a break to.
+  const rest = payload.slice(link?.length ?? 0);
+  const wording = WORDING_BEFORE_LINK.exec(pasted.slice(Math.max(0, start - 200), start));
+  // A message preview ends a cut-off link with "…". The link alone shows
+  // such a cut everywhere but in a one-digit hint count, which could be the
+  // start of a two-digit one (the game never writes "05"); wording before
+  // the link, when there is some, settles that instead.
+  const mayBeCut =
+    !wording && /&hints=[1-9]$/.test(payload) && /^[ \t]*(?:…|\.{2})/.test(pasted.slice(start + payload.length));
+  if (
+    !link ||
+    (rest && !rest.startsWith('&')) ||
+    mayBeCut ||
+    !wordingAgrees(link, wording)
+  ) {
+    return { error: 'board' };
+  }
+  return readShare(link);
 }

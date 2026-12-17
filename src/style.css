@@ -860,3 +860,25 @@ summary {
   -webkit-user-select: all;
   user-select: all;
 }
+
+/* Where a challenge link is pasted by hand. */
+.paste-text {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  margin: 8px 0;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--page);
+  color: var(--text);
+  font: inherit;
+  font-size: 16px; /* 16px or more keeps iPhone from zooming in */
+  resize: vertical;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+#new-paste {
+  margin-top: 12px;
+}
