@@ -935,7 +935,8 @@ $('menu-appearance').addEventListener('click', () => {
   menuDialog.close();
   helpersDialog.close();
   renderAppearance();
-  // Not modal: the board stays visible while colours change.
+  // Not modal: the board stays visible and in play, and the clock keeps
+  // running, while colours change.
   appearanceDialog.show();
 });
 $('appearance-close').addEventListener('click', () => appearanceDialog.close());

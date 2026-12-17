@@ -12,7 +12,7 @@ import { UNITS, boxOf, colOf, rowOf } from './sudoku.js';
  *   crosshair - false to leave out the selected row and column (a player setting).
  *               The ruled-out shading still covers that row and column when
  *               the selected cell holds a digit that breaks no rule, because
- *               the digit really is ruled out there; only the darker cross
+ *               the digit really is ruled out there; only the stronger cross
  *               goes away.
  *   ruledOut  - false to leave out the cells the digit is ruled out of (a player setting)
  *
